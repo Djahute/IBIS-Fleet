@@ -1,0 +1,699 @@
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import SignatureCanvas from 'react-signature-canvas'
+import {
+  ArrowLeft, BadgeCheck, Calendar, CalendarDays, CarFront, Check, ChevronRight,
+  Clock3, Download, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus,
+  ShieldCheck, Star, Sun, UserRound, X
+} from 'lucide-react'
+import { supabase, supabaseSetupMessage } from './supabase'
+import IbisLogo from './IbisLogo'
+
+const areas = ['Weija', 'McCarthy Hill', 'Mallam', 'Gbawe', 'Kasoa', 'Dansoman', 'Spintex', 'Other']
+const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
+const carChoices = ['Hyundai i10', 'Kia Picanto', 'Toyota Vitz', 'Suzuki Alto', 'Any Fuel-Efficient Compact']
+const paymentChoices = ['Daily', 'Weekly', 'Monthly']
+const locations = ['Weija', 'Mallam', 'Kasoa', 'Spintex', 'Other']
+const vehicleStatuses = ['Available', 'Reserved', 'Placed']
+const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
+const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
+const GHANA_CARD_BUCKET = 'ghana-card-photos'
+const GHANA_CARD_PHOTO_UPLOAD_ENABLED = false
+const money = (value) => Number(value || 0).toLocaleString('en-GH')
+const ghanaCardPattern = /^GHA-\d{9}-\d$/
+
+function compressGhanaCardPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl)
+      const width = Math.min(image.naturalWidth, 800)
+      const height = Math.round(image.naturalHeight * width / image.naturalWidth)
+      if (!width || !height) { reject(new Error('The selected image could not be read.')); return }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) { reject(new Error('Image compression is unavailable in this browser.')); return }
+      context.drawImage(image, 0, 0, width, height)
+      canvas.toBlob((blob) => {
+        if (!blob) { reject(new Error('The selected image could not be compressed.')); return }
+        resolve(blob)
+      }, 'image/jpeg', 0.82)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      reject(new Error('The selected image could not be read. Choose a valid image file.'))
+    }
+    image.src = objectUrl
+  })
+}
+
+function Shell({ title, children, back }) {
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="relative overflow-hidden bg-navy text-white shadow-lg">
+        <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            {back}
+            <IbisLogo className="h-12 w-[210px] shrink-0 sm:h-14 sm:w-[245px]" />
+          </div>
+          <div className="hidden items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 sm:flex">
+            <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
+            <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
+          </div>
+        </div>
+      </header>
+      {children}
+    </div>
+  )
+}
+
+function Notice({ children, error = false }) {
+  return <div role={error ? 'alert' : 'status'} className={`rounded-xl border p-4 text-sm ${error ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>{children}</div>
+}
+
+function Field({ label, children, icon: Icon }) {
+  return <label className="block text-sm font-semibold text-slateink"><span className="flex items-center gap-2">{Icon && <Icon aria-hidden="true" size={16} className="text-amberfleet" />}{label}</span><div className="mt-1.5">{children}</div></label>
+}
+
+const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 shadow-sm outline-none transition duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-amber-600 focus:ring-4 focus:ring-amber-100/80'
+const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-700 to-amberfleet px-5 py-3 font-semibold text-white shadow-md shadow-amber-900/15 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-amber-900/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
+const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slateink shadow-sm transition hover:border-amber-300 hover:bg-amber-50/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-100'
+
+function ApplyPage() {
+  const [licenseGate, setLicenseGate] = useState('')
+  const [guarantorGate, setGuarantorGate] = useState('')
+  const [form, setForm] = useState({
+    full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
+    years_experience: '', app_rating: '', preferred_car: '', payment_preference: '', deposit_ready: ''
+  })
+  const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [nameConfirmed, setNameConfirmed] = useState(false)
+  const [submitAttempted, setSubmitAttempted] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const update = (key) => (event) => {
+    const value = key === 'ghana_card_number' ? event.target.value.toUpperCase() : event.target.value
+    setForm((current) => ({ ...current, [key]: value }))
+  }
+  const rejected = licenseGate === 'No' || guarantorGate === 'No'
+  const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
+  const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
+
+  useEffect(() => {
+    if (!ghanaCardPhoto) { setPhotoPreview(''); return undefined }
+    const previewUrl = URL.createObjectURL(ghanaCardPhoto)
+    setPhotoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [ghanaCardPhoto])
+
+  function chooseGhanaCardPhoto(event) {
+    const file = event.target.files?.[0]
+    setPhotoError('')
+    if (!file) { setGhanaCardPhoto(null); return }
+    if (!file.type.startsWith('image/')) {
+      event.target.value = ''
+      setGhanaCardPhoto(null)
+      setPhotoError('Choose a valid image file for the front of your Ghana Card.')
+      return
+    }
+    setGhanaCardPhoto(file)
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setSubmitAttempted(true)
+    setError('')
+    if (!ghanaCardPattern.test(form.ghana_card_number)) {
+      setError('Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X')
+      return
+    }
+    if (!nameConfirmed) { setError('Confirm that the entered name matches your physical Ghana Card.'); return }
+    if (GHANA_CARD_PHOTO_UPLOAD_ENABLED && !ghanaCardPhoto) { setPhotoError('Upload a clear photo of the front of your Ghana Card.'); return }
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    let photoPath = ''
+    try {
+      if (GHANA_CARD_PHOTO_UPLOAD_ENABLED) {
+        const compressedPhoto = await compressGhanaCardPhoto(ghanaCardPhoto)
+        photoPath = `${crypto.randomUUID()}.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from(GHANA_CARD_BUCKET)
+          .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+        if (uploadError) {
+          setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.`)
+          return
+        }
+      }
+      const { error: insertError } = await supabase.from('drivers').insert({
+        ...form,
+        ghana_card_number: form.ghana_card_number,
+        ...(GHANA_CARD_PHOTO_UPLOAD_ENABLED ? { ghana_card_photo: photoPath } : {}),
+        years_experience: Number(form.years_experience),
+        app_rating: Number(form.app_rating),
+        has_two_guarantors: true,
+        vetting_status: 'Pending'
+      })
+      if (insertError) {
+        if (photoPath) {
+          const { error: cleanupError } = await supabase.storage.from(GHANA_CARD_BUCKET).remove([photoPath])
+          setError(cleanupError ? `${insertError.message} The uploaded private image could not be removed: ${cleanupError.message}` : insertError.message)
+        } else {
+          setError(insertError.message)
+        }
+        return
+      }
+      setSubmitted(true)
+    } catch (submissionError) {
+      setError(submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Shell title="Driver Recruitment">
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+        <div className="mb-7 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 text-sm font-semibold leading-relaxed text-amber-950 shadow-md shadow-amber-900/5 sm:p-5 sm:text-base">
+          GHS 0 Application Fee • Never pay anyone online • Onboarding deposits are paid only at the dealership after vehicle inspection.
+        </div>
+        {submitted ? (
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
+            <h2 className="text-2xl font-bold text-navy">Application received</h2>
+            <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The IBIS Fleet team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
+            <a className={`${buttonClass} mt-6`} href={`https://wa.me/?text=${encodeURIComponent(`Hello IBIS Fleet Admin, I have submitted a driver application under ${form.full_name}. Please assist with verification.`)}`} target="_blank" rel="noreferrer">Message Admin on WhatsApp</a>
+          </section>
+        ) : (
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
+            <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+            <div className="p-5 sm:p-8">
+            <div className="mb-6">
+              <p className="text-sm font-bold uppercase tracking-wider text-amber-700">Driver screening</p>
+              <h2 className="mt-1 text-2xl font-bold text-navy">IBIS Fleet Driver Recruitment</h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">Please answer both eligibility questions before continuing.</p>
+            </div>
+            <div className="space-y-5">
+              <GateQuestion
+                label="Do you currently hold a valid DVLA Class B (or higher) commercial license AND an active Bolt, Uber, or Yango driver account?"
+                value={licenseGate} onChange={(value) => setLicenseGate(value)}
+              />
+              <GateQuestion
+                label="Can you provide 2 credible, employed or property-owning guarantors with valid Ghana Cards for verification?"
+                value={guarantorGate} onChange={(value) => setGuarantorGate(value)}
+              />
+            </div>
+            {rejected && <div className="mt-6"><Notice>IBIS Fleet currently recruits experienced commercial drivers with valid Class B+ licenses and two credible guarantors only.</Notice></div>}
+            {ready && (
+              <form className="mt-8 space-y-5 border-t border-slate-200 pt-7" onSubmit={submit}>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="name" /></Field>
+                  <Field label="Active WhatsApp Phone Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="tel" /></Field>
+                  <Field label="Ghana Card Number" icon={IdCard}>
+                    <input
+                      className={`${inputClass} ${cardFormatError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : ''}`}
+                      value={form.ghana_card_number}
+                      onChange={update('ghana_card_number')}
+                      placeholder="GHA-000000000-0"
+                      autoCapitalize="characters"
+                      pattern="GHA-[0-9]{9}-[0-9]"
+                      minLength={15}
+                      maxLength={15}
+                      required
+                      aria-required="true"
+                      aria-invalid={cardFormatError}
+                      aria-describedby={cardFormatError ? 'ghana-card-format-error' : undefined}
+                    />
+                    {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
+                  </Field>
+                  {GHANA_CARD_PHOTO_UPLOAD_ENABLED && <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
+                      <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
+                      <p className="mt-2 text-xs leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized to a maximum width of 800px and stored privately.</p>
+                      {photoPreview && <img className="mt-3 max-h-48 w-auto rounded-xl border border-slate-200 object-contain shadow-sm" src={photoPreview} alt="Ghana Card front preview" />}
+                    </div>
+                    {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
+                  </Field>}
+                  <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
+                  <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
+                  <Field label="Current Bolt/Uber/Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
+                  <Field label="Preferred Compact Vehicle" icon={CarFront}><select className={inputClass} value={form.preferred_car} onChange={update('preferred_car')} required><option value="">Select vehicle</option>{carChoices.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
+                </div>
+                <fieldset>
+                  <legend className="text-sm font-semibold text-slateink">Preferred Remittance Schedule</legend>
+                  <div className="mt-2 grid grid-cols-3 gap-3">{paymentChoices.map((item) => {
+                    const PaymentIcon = item === 'Daily' ? Sun : item === 'Weekly' ? CalendarDays : Calendar
+                    const selected = form.payment_preference === item
+                    return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition focus-within:ring-4 focus-within:ring-amber-100 ${selected ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50/40'}`}>
+                      <input className="sr-only" type="radio" name="payment_preference" value={item} checked={selected} onChange={update('payment_preference')} required />
+                      <PaymentIcon size={20} className={selected ? 'text-amber-700' : 'text-slate-400'} />
+                      {item}
+                    </label>
+                  })}</div>
+                </fieldset>
+                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 text-sm leading-relaxed text-slateink transition focus-within:ring-4 focus-within:ring-amber-100">
+                  <input className="mt-1 h-4 w-4 shrink-0 accent-amber-700" type="checkbox" checked={nameConfirmed} onChange={(event) => setNameConfirmed(event.target.checked)} required />
+                  <span className="font-medium">I confirm the Full Name entered above matches my physical Ghana Card exactly. Applications with mismatched details will be declined.</span>
+                </label>
+                {error && <Notice error>{error}</Notice>}
+                <button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Application'}<ChevronRight size={18} /></button>
+              </form>
+            )}
+            </div>
+          </section>
+        )}
+      </main>
+    </Shell>
+  )
+}
+
+function GateQuestion({ label, value, onChange }) {
+  return <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"><legend className="px-1 text-sm font-semibold leading-relaxed text-slateink">{label}</legend><div className="mt-3 grid grid-cols-2 gap-3">{['Yes', 'No'].map((answer) => {
+    const selected = value === answer
+    const Icon = answer === 'Yes' ? Check : X
+    return <label key={answer} className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition focus-within:ring-4 focus-within:ring-amber-100 ${selected ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300'}`}>
+      <input className="sr-only" type="radio" name={label} value={answer} checked={selected} onChange={() => onChange(answer)} />
+      <Icon size={17} className={selected ? 'text-amber-700' : 'text-slate-400'} />{answer}
+    </label>
+  })}</div></fieldset>
+}
+
+function AdminPage() {
+  const navigate = useNavigate()
+  const [session, setSession] = useState(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState(supabase ? '' : supabaseSetupMessage)
+  const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState(tabs[0])
+  const [drivers, setDrivers] = useState([])
+  const [vehicles, setVehicles] = useState([])
+  const [metrics, setMetrics] = useState({ leads: 0, verified: 0, placed: 0, available: 0 })
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (sessionError) setError(sessionError.message)
+      setSession(data.session)
+    })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => setSession(currentSession))
+    return () => subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!session || !supabase) return
+    let active = true
+    async function load() {
+      setError('')
+      const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
+        supabase.from('drivers').select('*').order('created_at', { ascending: false }),
+        supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
+        supabase.from('drivers').select('*', { count: 'exact', head: true }),
+        supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
+        supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
+        supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available')
+      ])
+      if (!active) return
+      const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error
+      if (firstError) { setError(firstError.message); return }
+      setDrivers(driverResult.data || [])
+      setVehicles(vehicleResult.data || [])
+      setMetrics({ leads: leadsCount.count || 0, verified: verifiedCount.count || 0, placed: placedCount.count || 0, available: availableCount.count || 0 })
+    }
+    load()
+    return () => { active = false }
+  }, [session])
+
+  async function signIn(event) {
+    event.preventDefault()
+    setError('')
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+    setBusy(false)
+    if (authError) setError(authError.message)
+  }
+
+  async function signOut() {
+    if (!supabase) return
+    const { error: signOutError } = await supabase.auth.signOut()
+    if (signOutError) setError(signOutError.message)
+  }
+
+  if (!session) return <Shell title="Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">IBIS Fleet Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
+
+  return (
+    <Shell title="Operations">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <div className="mb-5 flex justify-end"><button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button></div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-goldfleet" /></div>)}</div>
+        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
+          <div role="tablist" aria-label="Operations sections" className="flex overflow-x-auto border-b border-slate-200">
+            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 border-b-2 px-4 py-4 text-sm font-semibold ${tab === item ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-500 hover:text-slateink'}`}>{item}</button>)}
+          </div>
+          <div className="p-4 sm:p-6">
+            {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
+            {tab === tabs[0] && <DriverPipeline drivers={drivers} onRefresh={() => setSession({ ...session })} />}
+            {tab === tabs[1] && <Inventory vehicles={vehicles} onRefresh={() => setSession({ ...session })} />}
+            {tab === tabs[2] && <ShowcaseLauncher navigate={navigate} />}
+          </div>
+        </div>
+      </main>
+    </Shell>
+  )
+}
+
+function DriverPipeline({ drivers, onRefresh }) {
+  const [filter, setFilter] = useState('All')
+  const [notes, setNotes] = useState({})
+  const [working, setWorking] = useState('')
+  const [error, setError] = useState('')
+  const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
+
+  async function updateDriver(id, patch) {
+    setWorking(id)
+    setError('')
+    const { error: updateError } = await supabase.from('drivers').update(patch).eq('id', id)
+    setWorking('')
+    if (updateError) { setError(updateError.message); return false }
+    onRefresh()
+    return true
+  }
+
+  async function declineIdMismatch(driver) {
+    const currentNotes = (notes[driver.id] ?? driver.admin_notes ?? '').trim()
+    const nextNotes = [currentNotes, 'Declined (ID Mismatch)'].filter(Boolean).join('\n')
+    const updated = await updateDriver(driver.id, { vetting_status: 'Rejected', admin_notes: nextNotes })
+    if (updated) setNotes((current) => ({ ...current, [driver.id]: nextNotes }))
+    return updated
+  }
+
+  return <div>
+    <div className="mb-5 flex flex-wrap gap-2">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === status ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{status}</button>)}</div>
+    {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
+    {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
+          <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${String(driver.phone_number || '').replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+        </div>
+        <GhanaCardReview
+          driver={driver}
+          onDecline={() => declineIdMismatch(driver)}
+        />
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
+      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}</div></div>
+    </article>)}</div>}
+  </div>
+}
+
+function GhanaCardReview({ driver, onDecline }) {
+  const [open, setOpen] = useState(false)
+  const [signedUrl, setSignedUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function viewPhoto() {
+    if (!driver.ghana_card_photo) { setError('No Ghana Card photo is available for this driver.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error: signedUrlError } = await supabase.storage
+        .from(GHANA_CARD_BUCKET)
+        .createSignedUrl(driver.ghana_card_photo, 300)
+      if (signedUrlError) { setError(signedUrlError.message); return }
+      setSignedUrl(data.signedUrl)
+      setOpen(true)
+    } catch (signedUrlError) {
+      setError(signedUrlError instanceof Error ? signedUrlError.message : 'The Ghana Card photo could not be loaded.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function decline() {
+    const updated = await onDecline()
+    if (updated) setOpen(false)
+    else setError('The rejection could not be saved. Check the pipeline error for details.')
+  }
+
+  return <>
+    <div className="flex flex-col items-start gap-1 sm:items-end">
+      <button className={secondaryButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
+        <IdCard size={16} />{busy ? 'Loading ID…' : 'View Ghana Card ID'}
+      </button>
+      {!driver.ghana_card_photo && <span className="text-xs text-amber-800">ID photo not uploaded</span>}
+      {error && <span role="alert" className="max-w-xs text-xs text-red-700">{error}</span>}
+    </div>
+    {open && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy/75 p-4" role="dialog" aria-modal="true" aria-labelledby={`ghana-card-title-${driver.id}`}>
+      <section className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div className="flex items-start justify-between border-b border-slate-100 p-5">
+          <div><h2 id={`ghana-card-title-${driver.id}`} className="text-lg font-bold text-navy">Ghana Card ID Verification</h2><p className="mt-1 text-sm text-slate-600">{driver.full_name} · {driver.ghana_card_number}</p></div>
+          <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)} aria-label="Close Ghana Card photo"><X size={18} /></button>
+        </div>
+        <div className="p-5">
+          <img className="mx-auto max-h-[60vh] w-full rounded-xl border border-slate-200 bg-slate-50 object-contain" src={signedUrl} alt={`Front of Ghana Card for ${driver.full_name}`} onError={() => setError('The signed Ghana Card image could not be displayed. Request a new photo preview.')} />
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button className={secondaryButtonClass} onClick={() => setOpen(false)}>Close</button>
+            <button className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 shadow-sm transition hover:bg-red-100" onClick={decline} disabled={busy}>Decline (ID Mismatch)</button>
+          </div>
+          {error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{error}</p>}
+        </div>
+      </section>
+    </div>}
+  </>
+}
+
+const newVehicle = {
+  lot_name: '', lot_location: '', dealer_phone: '', car_model: '', car_year: '', plate_or_chassis: '',
+  dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '', weekly_commission_ghs: ''
+}
+
+function Inventory({ vehicles, onRefresh }) {
+  const [form, setForm] = useState(newVehicle)
+  const [locationFilter, setLocationFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  const weekly = Number(form.dealer_net_weekly || 0) + Number(form.weekly_commission_ghs || 0)
+  const daily = Math.round(weekly / 6)
+  const monthly = Math.round(weekly * 4.33)
+  const listed = vehicles.filter((vehicle) => (locationFilter === 'All' || vehicle.lot_location === locationFilter) && (statusFilter === 'All' || vehicle.status === statusFilter))
+
+  async function saveVehicle(event) {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    const { error: insertError } = await supabase.from('vehicles').insert({
+      ...form,
+      car_year: Number(form.car_year),
+      dealer_cash_price: Number(form.dealer_cash_price),
+      dealer_net_weekly: Number(form.dealer_net_weekly),
+      contract_duration_months: Number(form.contract_duration_months),
+      finders_fee_ghs: Number(form.finders_fee_ghs),
+      weekly_commission_ghs: Number(form.weekly_commission_ghs),
+      driver_all_in_weekly: weekly,
+      driver_all_in_daily: daily,
+      driver_all_in_monthly: monthly,
+      status: 'Available'
+    })
+    setBusy(false)
+    if (insertError) { setError(insertError.message); return }
+    setForm(newVehicle)
+    onRefresh()
+  }
+
+  return <div className="space-y-8">
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">Add Lot Vehicle</h2><p className="mt-1 text-sm text-slate-600">Private dealer and driver rates are visible to operations only.</p>
+      <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
+        <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
+        <Field label="Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select location</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></Field>
+        <Field label="Dealer Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
+        <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
+        <Field label="Car Year"><input className={inputClass} type="number" min="1900" max="2100" value={form.car_year} onChange={update('car_year')} required /></Field>
+        <Field label="Plate or Chassis"><input className={inputClass} value={form.plate_or_chassis} onChange={update('plate_or_chassis')} required /></Field>
+        <Field label="Dealer Cash Price (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_cash_price} onChange={update('dealer_cash_price')} required /></Field>
+        <Field label="Dealer Net Weekly (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_net_weekly} onChange={update('dealer_net_weekly')} required /></Field>
+        <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
+        <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
+        <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
+        <div className="rounded-2xl border border-amber-100 bg-gradient-to-r from-amber-50 to-slate-50 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
+        {error && <div className="sm:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
+        <button className={`${buttonClass} sm:col-span-2 lg:col-span-3 sm:justify-self-start`} disabled={busy}><Plus size={18} />{busy ? 'Saving…' : 'Add Vehicle'}</button>
+      </form>
+    </section>
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by lot location" className={`${inputClass} w-auto`} value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}><option>All</option>{locations.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter by vehicle status" className={`${inputClass} w-auto`} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></div></div>
+      {listed.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="mt-4 grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} onRefresh={onRefresh} />)}</div>}
+    </section>
+  </div>
+}
+
+function VehicleCard({ vehicle, onRefresh }) {
+  const [error, setError] = useState('')
+  async function setStatus(status) {
+    const { error: updateError } = await supabase.from('vehicles').update({ status }).eq('id', vehicle.id)
+    if (updateError) { setError(updateError.message); return }
+    onRefresh()
+  }
+  return <article className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
+    <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
+    <div className="mt-4 flex flex-wrap gap-2">{vehicleStatuses.map((status) => <button key={status} className={secondaryButtonClass} onClick={() => setStatus(status)}>{status}</button>)}</div>{error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+  </article>
+}
+
+function ShowcaseLauncher({ navigate }) {
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState('')
+  function launch() {
+    if (!/^\d{4}$/.test(pin)) { setError('Enter a 4-digit PIN.'); return }
+    sessionStorage.setItem('ibisDealerPin', pin)
+    sessionStorage.removeItem('ibisDealerUnlocked')
+    navigate('/dealer-view')
+  }
+  return <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-navy">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-600">Set a 4-digit session PIN. Dealer showcase access and the return to Operations are both PIN protected.</p><div className="mt-5 max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5`} onClick={launch}><LockKeyhole size={18} />Lock & Launch Dealer Showcase</button></section>
+}
+
+function maskName(fullName = '') {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length < 2) return parts[0] || ''
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+}
+
+function maskPhone(phone = '') {
+  const digits = String(phone).replace(/\D/g, '')
+  if (digits.length < 5) return '***'
+  return `${digits.slice(0, 3)} *** **${digits.slice(-2)}`
+}
+
+function DealerPage() {
+  const navigate = useNavigate()
+  const [unlocked, setUnlocked] = useState(sessionStorage.getItem('ibisDealerUnlocked') === 'true')
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState('')
+  const [drivers, setDrivers] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [returnPrompt, setReturnPrompt] = useState(false)
+  const [returnPin, setReturnPin] = useState('')
+
+  useEffect(() => {
+    if (!unlocked || !supabase) return
+    let active = true
+    setLoading(true)
+    supabase.from('drivers').select('id, full_name, phone_number, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, vetting_status')
+      .eq('vetting_status', 'Verified').then(({ data, error: queryError }) => {
+        if (!active) return
+        if (queryError) setError(queryError.message)
+        else setDrivers(data || [])
+        setLoading(false)
+      })
+    return () => { active = false }
+  }, [unlocked])
+
+  function unlock(event) {
+    event.preventDefault()
+    if (!sessionStorage.getItem('ibisDealerPin')) { setError('No Operations PIN is set for this session. Return to Operations and set a PIN.'); return }
+    if (pin !== sessionStorage.getItem('ibisDealerPin')) { setError('Incorrect PIN. Try again.'); return }
+    sessionStorage.setItem('ibisDealerUnlocked', 'true')
+    setError('')
+    setUnlocked(true)
+  }
+
+  function returnToAdmin(event) {
+    event.preventDefault()
+    if (!returnPin || returnPin !== sessionStorage.getItem('ibisDealerPin')) { setError('Incorrect PIN. Try again.'); return }
+    sessionStorage.removeItem('ibisDealerUnlocked')
+    navigate('/admin')
+  }
+
+  if (!unlocked) return <Shell title="Asset Management"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-navy"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">IBIS Fleet Asset Management</h2><p className="mt-2 text-sm text-slate-600">Enter the 4-digit PIN set by Operations to view verified driver profiles.</p><form className="mt-6 space-y-4" onSubmit={unlock}><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`}>Unlock Showcase</button></form></div></section></main></Shell>
+
+  return (
+    <Shell title="Asset Management">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <section className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4"><div className="flex items-center gap-2 font-semibold text-green-900"><ShieldCheck size={19} />Verified drivers only</div></section>
+        {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
+        {loading ? <p className="py-12 text-center text-slate-500">Loading verified drivers…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-900/5">
+          <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound /></div><div><h2 className="text-lg font-bold text-navy">{maskName(driver.full_name)}</h2><p className="text-sm text-slate-600">{maskPhone(driver.phone_number)}</p></div></div><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">Verified</span></div>
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><Info label="Area of Residence" value={driver.area_of_residence} /><Info label="DVLA License Class" value={driver.license_class} /><Info label="Platform Rating" value={driver.app_rating} /><Info label="Years Experience" value={driver.years_experience} /><Info label="Preferred Remittance" value={driver.payment_preference} /><Info label="Deposit Readiness" value={driver.deposit_ready} /></dl>
+          <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"><BadgeCheck size={14} />2 Credible Guarantors Verified</span><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{driver.deposit_ready}</span></div>
+          <button className={`${buttonClass} mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
+        </article>)}</div> : <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">No verified drivers are currently available.</p>}
+        <div className="mt-8 flex justify-center"><button className={secondaryButtonClass} onClick={() => { setError(''); setReturnPrompt(true) }}><ArrowLeft size={16} />Return to Operations</button></div>
+      </main>
+      {selected && <AgreementModal driver={selected} onClose={() => setSelected(null)} />}
+      {returnPrompt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/70 p-4" role="dialog" aria-modal="true" aria-labelledby="return-title"><form className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onSubmit={returnToAdmin}><div className="flex items-start justify-between"><div><h2 id="return-title" className="text-lg font-bold text-navy">Operations PIN required</h2><p className="mt-1 text-sm text-slate-600">Enter the 4-digit PIN to return to Operations.</p></div><button type="button" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setReturnPrompt(false)} aria-label="Close"><X size={20} /></button></div><div className="mt-4"><Field label="4-Digit PIN"><input className={inputClass} type="password" inputMode="numeric" maxLength={4} value={returnPin} onChange={(event) => setReturnPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required autoFocus /></Field></div>{error && <div className="mt-3"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full`}>Confirm PIN</button></form></div>}
+    </Shell>
+  )
+}
+
+function Info({ label, value }) {
+  return <div><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value || '—'}</dd></div>
+}
+
+function AgreementModal({ driver, onClose }) {
+  const signature = useRef(null)
+  const card = useRef(null)
+  const [details, setDetails] = useState({ lot: '', vehicle: '', payout: '', duration: '24' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const update = (key) => (event) => setDetails((current) => ({ ...current, [key]: event.target.value }))
+
+  async function downloadAgreement() {
+    setError('')
+    if (!details.lot || !details.vehicle || !details.payout || !details.duration) { setError('Complete all vehicle and agreement details before downloading.'); return }
+    if (!signature.current || signature.current.isEmpty()) { setError('Please sign the agreement before downloading.'); return }
+    if (!card.current) { setError('The agreement could not be prepared. Please try again.'); return }
+    setBusy(true)
+    try {
+      const { default: html2canvas } = await import('html2canvas')
+      const canvas = await html2canvas(card.current, { backgroundColor: '#ffffff', scale: 2, useCORS: true })
+      const link = document.createElement('a')
+      link.download = `IBIS-Fleet-Placement-Agreement-${driver.id}.png`
+      link.href = canvas.toDataURL('image/png')
+      link.click()
+    } catch (captureError) {
+      setError(captureError instanceof Error ? captureError.message : 'The signed copy could not be downloaded.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="fixed inset-0 z-40 overflow-y-auto bg-navy/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
+    <div className="mx-auto my-2 max-w-2xl rounded-2xl bg-white shadow-2xl sm:my-8">
+      <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-white px-5 py-4"><div><h2 id="agreement-title" className="font-bold text-navy">Placement Agreement</h2><p className="text-sm text-slate-500">{maskName(driver.full_name)}</p></div><button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close agreement" onClick={onClose}><X /></button></div>
+      <div className="space-y-5 p-5">
+        <div ref={card} className="space-y-5 bg-white p-1">
+          <div><h3 className="text-lg font-bold text-navy">IBIS Fleet Placement &amp; Management Agreement</h3><p className="mt-1 text-sm text-slate-600">Selected driver: {maskName(driver.full_name)} · {maskPhone(driver.phone_number)}</p></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Dealer/Lot Name"><input className={inputClass} value={details.lot} onChange={update('lot')} /></Field>
+            <Field label="Vehicle Model & Plate/Chassis"><input className={inputClass} value={details.vehicle} onChange={update('vehicle')} /></Field>
+            <Field label="Agreed Dealer Net Weekly Payout (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={details.payout} onChange={update('payout')} /></Field>
+            <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={details.duration} onChange={update('duration')} /></Field>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-4"><h4 className="font-bold text-slateink">Agreement Summary</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-700"><li>Non-Circumvention and 24-month Anti-Bypass protection apply to this placement.</li><li>IBIS Fleet guarantees the agreed Dealer Net Payout of GHS {details.payout || '—'} weekly.</li><li>Bi-weekly physical vehicle inspection and GPS monitoring are part of fleet management.</li><li>The driver onboarding deposit covers Comprehensive Insurance and GPS and is paid only at the dealership after vehicle inspection.</li></ul></div>
+          <div><div className="flex items-center justify-between"><h4 className="font-semibold text-slateink">Dealer Signature</h4><button type="button" className={secondaryButtonClass} onClick={() => signature.current?.clear()}>Clear</button></div><div className="signature-canvas mt-2 h-36 overflow-hidden rounded-lg border border-slate-300 bg-white"><SignatureCanvas ref={signature} penColor="#0F172A" canvasProps={{ 'aria-label': 'Dealer signature pad' }} /></div></div>
+        </div>
+        {error && <Notice error>{error}</Notice>}
+        <div className="flex flex-wrap justify-end gap-2"><button className={secondaryButtonClass} onClick={onClose}>Cancel</button><button className={buttonClass} onClick={downloadAgreement} disabled={busy}><Download size={17} />{busy ? 'Preparing…' : 'Confirm & Download Signed Copy'}</button></div>
+      </div>
+    </div>
+  </div>
+}
+
+function App() {
+  return <Routes><Route path="/" element={<Navigate to="/apply" replace />} /><Route path="/apply" element={<ApplyPage />} /><Route path="/admin" element={<AdminPage />} /><Route path="/dealer-view" element={<DealerPage />} /><Route path="*" element={<Navigate to="/apply" replace />} /></Routes>
+}
+
+export default App
