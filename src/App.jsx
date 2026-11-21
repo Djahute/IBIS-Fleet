@@ -51,10 +51,10 @@ function compressGhanaCardPhoto(file) {
 
 function Shell({ title, children, back }) {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="relative overflow-hidden bg-navy text-white shadow-lg">
+    <div className="app-shell">
+      <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             {back}
             <IbisLogo className="h-12 w-[210px] shrink-0 sm:h-14 sm:w-[245px]" />
@@ -79,8 +79,11 @@ function Field({ label, children, icon: Icon }) {
 }
 
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 shadow-sm outline-none transition duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-amber-600 focus:ring-4 focus:ring-amber-100/80'
-const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-700 to-amberfleet px-5 py-3 font-semibold text-white shadow-md shadow-amber-900/15 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-amber-900/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
-const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slateink shadow-sm transition hover:border-amber-300 hover:bg-amber-50/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-100'
+const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 px-5 py-3 font-semibold text-white shadow-md shadow-amber-600/20 transition-all hover:-translate-y-0.5 hover:from-amber-500 hover:to-amber-400 hover:shadow-lg active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:active:scale-100'
+const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-semibold text-slateink shadow-sm transition-all hover:border-amber-300 hover:bg-amber-50/80 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
+const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50'
+const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-red-600/20 transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-50'
+const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50'
 
 function ApplyPage() {
   const [licenseGate, setLicenseGate] = useState('')
@@ -351,10 +354,11 @@ function AdminPage() {
     <Shell title="Operations">
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex justify-end"><button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button></div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-goldfleet" /></div>)}</div>
-        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
-          <div role="tablist" aria-label="Operations sections" className="flex overflow-x-auto border-b border-slate-200">
-            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 border-b-2 px-4 py-4 text-sm font-semibold ${tab === item ? 'border-amber-600 text-amber-800' : 'border-transparent text-slate-500 hover:text-slateink'}`}>{item}</button>)}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
+        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
+          <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
+          <div role="tablist" aria-label="Operations sections" className="flex overflow-x-auto border-b border-slate-200 bg-slate-100/80 p-1">
+            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 rounded-lg px-4 py-3 text-sm font-semibold transition-all ${tab === item ? 'bg-slate-900 text-amber-300 shadow-sm' : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'}`}>{item}</button>)}
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
@@ -543,7 +547,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
   }
 
   return <div>
-    <div className="mb-5 flex flex-wrap gap-2">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === status ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{status}</button>)}</div>
+    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-slate-900 text-amber-300 shadow-sm' : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'}`}>{status}</button>)}</div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
     {listed.length > 0 && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
       <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
@@ -551,7 +555,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         Select All ({listed.length})
       </label>
       {selectedCount > 0 && <div className="flex items-center gap-2">
-        <button className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50" onClick={deleteSelected} disabled={Boolean(working)}>
+        <button className={deleteButtonClass} onClick={deleteSelected} disabled={Boolean(working)}>
           <Trash2 size={15} />Delete Selected ({selectedCount})
         </button>
         <button className={secondaryButtonClass} onClick={() => setSelectedIds(new Set())} disabled={Boolean(working)}>Clear</button>
@@ -576,7 +580,44 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
-      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}<button className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={Boolean(working)} onClick={() => deleteDriver(driver)}><Trash2 size={15} />Delete</button></div></div>
+      <div className="mt-4 border-t border-slate-100 pt-4">
+        <Field label="Admin Notes">
+          <textarea
+            className={`${inputClass} min-h-20 resize-y`}
+            value={notes[driver.id] ?? driver.admin_notes ?? ''}
+            onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))}
+          />
+        </Field>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            className={adminNotesButtonClass}
+            disabled={Boolean(working)}
+            onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}
+          >
+            Save Notes
+          </button>
+          {['Verified', 'Placed', 'Rejected'].map((status) => {
+            const statusClass = status === 'Verified'
+              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-500'
+              : status === 'Placed'
+                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-500'
+                : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white'
+            return (
+              <button
+                key={status}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-50 ${statusClass}`}
+                disabled={Boolean(working)}
+                onClick={() => updateDriver(driver.id, { vetting_status: status })}
+              >
+                {status}
+              </button>
+            )
+          })}
+          <button className={deleteButtonClass} disabled={Boolean(working)} onClick={() => deleteDriver(driver)}>
+            <Trash2 size={15} />Delete
+          </button>
+        </div>
+      </div>
     </article>)}</div>}
   </div>
 }
@@ -623,7 +664,7 @@ function GhanaCardReview({ driver, onDecline, onVerify }) {
 
   return <>
     <div className="flex flex-col items-start gap-1 sm:items-end">
-      <button className={secondaryButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
+      <button className={idReviewButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
         <IdCard size={16} />{busy ? 'Loading ID…' : 'View Ghana Card ID'}
       </button>
       {!driver.ghana_card_photo && <span className="text-xs text-amber-800">ID photo not uploaded</span>}
