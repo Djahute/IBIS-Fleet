@@ -18,7 +18,6 @@ const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
-const GHANA_CARD_PHOTO_UPLOAD_ENABLED = false
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
 
@@ -135,26 +134,24 @@ function ApplyPage() {
       return
     }
     if (!nameConfirmed) { setError('Confirm that the entered name matches your physical Ghana Card.'); return }
-    if (GHANA_CARD_PHOTO_UPLOAD_ENABLED && !ghanaCardPhoto) { setPhotoError('Upload a clear photo of the front of your Ghana Card.'); return }
+    if (!ghanaCardPhoto) { setPhotoError('Upload a clear photo of the front of your Ghana Card.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     setBusy(true)
     let photoPath = ''
     try {
-      if (GHANA_CARD_PHOTO_UPLOAD_ENABLED) {
-        const compressedPhoto = await compressGhanaCardPhoto(ghanaCardPhoto)
-        photoPath = `${crypto.randomUUID()}.jpg`
-        const { error: uploadError } = await supabase.storage
-          .from(GHANA_CARD_BUCKET)
-          .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
-        if (uploadError) {
-          setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.`)
-          return
-        }
+      const compressedPhoto = await compressGhanaCardPhoto(ghanaCardPhoto)
+      photoPath = `${crypto.randomUUID()}.jpg`
+      const { error: uploadError } = await supabase.storage
+        .from(GHANA_CARD_BUCKET)
+        .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+      if (uploadError) {
+        setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.`)
+        return
       }
       const { error: insertError } = await supabase.from('drivers').insert({
         ...form,
         ghana_card_number: form.ghana_card_number,
-        ...(GHANA_CARD_PHOTO_UPLOAD_ENABLED ? { ghana_card_photo: photoPath } : {}),
+        ghana_card_photo: photoPath,
         years_experience: Number(form.years_experience),
         app_rating: Number(form.app_rating),
         has_two_guarantors: true,
@@ -232,14 +229,14 @@ function ApplyPage() {
                     />
                     {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
                   </Field>
-                  {GHANA_CARD_PHOTO_UPLOAD_ENABLED && <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
+                  <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
                       <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
                       <p className="mt-2 text-xs leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized to a maximum width of 800px and stored privately.</p>
                       {photoPreview && <img className="mt-3 max-h-48 w-auto rounded-xl border border-slate-200 object-contain shadow-sm" src={photoPreview} alt="Ghana Card front preview" />}
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
-                  </Field>}
+                  </Field>
                   <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
                   <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
@@ -409,6 +406,7 @@ function DriverPipeline({ drivers, onRefresh }) {
         <GhanaCardReview
           driver={driver}
           onDecline={() => declineIdMismatch(driver)}
+          onVerify={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
@@ -417,16 +415,20 @@ function DriverPipeline({ drivers, onRefresh }) {
   </div>
 }
 
-function GhanaCardReview({ driver, onDecline }) {
+function GhanaCardReview({ driver, onDecline, onVerify }) {
   const [open, setOpen] = useState(false)
   const [signedUrl, setSignedUrl] = useState('')
   const [busy, setBusy] = useState(false)
+  const [imageLoaded, setImageLoaded] = useState(false)
+  const [matchConfirmed, setMatchConfirmed] = useState(false)
   const [error, setError] = useState('')
 
   async function viewPhoto() {
     if (!driver.ghana_card_photo) { setError('No Ghana Card photo is available for this driver.'); return }
     setBusy(true)
     setError('')
+    setImageLoaded(false)
+    setMatchConfirmed(false)
     try {
       const { data, error: signedUrlError } = await supabase.storage
         .from(GHANA_CARD_BUCKET)
@@ -447,6 +449,12 @@ function GhanaCardReview({ driver, onDecline }) {
     else setError('The rejection could not be saved. Check the pipeline error for details.')
   }
 
+  async function verify() {
+    const updated = await onVerify()
+    if (updated) setOpen(false)
+    else setError('Verification could not be saved. Check the pipeline error for details.')
+  }
+
   return <>
     <div className="flex flex-col items-start gap-1 sm:items-end">
       <button className={secondaryButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
@@ -462,10 +470,15 @@ function GhanaCardReview({ driver, onDecline }) {
           <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)} aria-label="Close Ghana Card photo"><X size={18} /></button>
         </div>
         <div className="p-5">
-          <img className="mx-auto max-h-[60vh] w-full rounded-xl border border-slate-200 bg-slate-50 object-contain" src={signedUrl} alt={`Front of Ghana Card for ${driver.full_name}`} onError={() => setError('The signed Ghana Card image could not be displayed. Request a new photo preview.')} />
+          <img className="mx-auto max-h-[60vh] w-full rounded-xl border border-slate-200 bg-slate-50 object-contain" src={signedUrl} alt={`Front of Ghana Card for ${driver.full_name}`} onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); setError('The signed Ghana Card image could not be displayed. Request a new photo preview.') }} />
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slateink">
+            <input className="mt-1 h-4 w-4 shrink-0 accent-amber-700" type="checkbox" checked={matchConfirmed} disabled={!imageLoaded} onChange={(event) => setMatchConfirmed(event.target.checked)} />
+            <span>I inspected the photo; the name and Ghana Card number match the application.</span>
+          </label>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <button className={secondaryButtonClass} onClick={() => setOpen(false)}>Close</button>
             <button className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 shadow-sm transition hover:bg-red-100" onClick={decline} disabled={busy}>Decline (ID Mismatch)</button>
+            <button className={buttonClass} onClick={verify} disabled={busy || !imageLoaded || !matchConfirmed}>Confirm ID &amp; Verify</button>
           </div>
           {error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{error}</p>}
         </div>
