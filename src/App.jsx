@@ -95,7 +95,7 @@ function ApplyPage() {
   const [nameConfirmed, setNameConfirmed] = useState(false)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(supabaseSetupMessage)
   const [submitted, setSubmitted] = useState(false)
   const update = (key) => (event) => {
     const value = key === 'ghana_card_number' ? event.target.value.toUpperCase() : event.target.value
@@ -288,7 +288,7 @@ function AdminPage() {
   const [session, setSession] = useState(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState(supabase ? '' : supabaseSetupMessage)
+  const [error, setError] = useState(supabaseSetupMessage)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState(tabs[0])
   const [drivers, setDrivers] = useState([])
@@ -593,7 +593,7 @@ function DealerPage() {
   const navigate = useNavigate()
   const [unlocked, setUnlocked] = useState(sessionStorage.getItem('ibisDealerUnlocked') === 'true')
   const [pin, setPin] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(supabaseSetupMessage)
   const [drivers, setDrivers] = useState([])
   const [loading, setLoading] = useState(false)
   const [selected, setSelected] = useState(null)

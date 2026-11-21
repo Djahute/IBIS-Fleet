@@ -1,7 +1,24 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+const configuredUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+const fallbackUrl = 'https://girdjeiyadeuvvltyztn.supabase.co'
 
-export const supabase = url && anonKey ? createClient(url, anonKey) : null
-export const supabaseSetupMessage = 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment, then reload.'
+function isHttpUrl(value) {
+  try {
+    const parsedUrl = new URL(value)
+    return (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') && Boolean(parsedUrl.hostname)
+  } catch {
+    return false
+  }
+}
+
+const hasValidUrl = configuredUrl && isHttpUrl(configuredUrl)
+const url = hasValidUrl ? configuredUrl : fallbackUrl
+
+export const supabase = anonKey ? createClient(url, anonKey) : null
+export const supabaseSetupMessage = !anonKey
+  ? 'Supabase is not configured. Add VITE_SUPABASE_ANON_KEY to your environment, then reload.'
+  : !hasValidUrl
+    ? 'VITE_SUPABASE_URL is invalid. The IBIS Fleet project endpoint is being used; correct this variable in Netlify.'
+    : ''
