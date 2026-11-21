@@ -361,7 +361,10 @@ function AdminPage() {
             {tab === tabs[0] && <DriverPipeline
               drivers={drivers}
               onRefresh={() => setSession({ ...session })}
-              onDelete={(id) => setDrivers((current) => current.filter((driver) => driver.id !== id))}
+              onDelete={(ids) => {
+                const deletedIds = new Set(ids)
+                setDrivers((current) => current.filter((driver) => !deletedIds.has(driver.id)))
+              }}
             />}
             {tab === tabs[1] && <Inventory vehicles={vehicles} onRefresh={() => setSession({ ...session })} />}
             {tab === tabs[2] && <ShowcaseLauncher navigate={navigate} />}
@@ -374,12 +377,36 @@ function AdminPage() {
 
 function DriverPipeline({ drivers, onRefresh, onDelete }) {
   const [filter, setFilter] = useState('All')
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [notes, setNotes] = useState({})
   const [working, setWorking] = useState('')
   const [error, setError] = useState('')
   const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
+  const selectedDriverIds = drivers.filter((driver) => selectedIds.has(driver.id)).map((driver) => driver.id)
+  const selectedCount = selectedDriverIds.length
+  const selectedVisibleCount = listed.filter((driver) => selectedIds.has(driver.id)).length
+  const allVisibleSelected = listed.length > 0 && selectedVisibleCount === listed.length
+
+  function toggleSelectAll() {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (allVisibleSelected) listed.forEach((driver) => next.delete(driver.id))
+      else listed.forEach((driver) => next.add(driver.id))
+      return next
+    })
+  }
+
+  function toggleSelected(driverId, selected) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (selected) next.add(driverId)
+      else next.delete(driverId)
+      return next
+    })
+  }
 
   async function updateDriver(id, patch) {
+    if (working) return false
     setWorking(id)
     setError('')
     const { error: updateError } = await supabase.from('drivers').update(patch).eq('id', id)
@@ -435,7 +462,12 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
       }
 
       applicationDeleted = true
-      onDelete(driver.id)
+      onDelete([driver.id])
+      setSelectedIds((current) => {
+        const next = new Set(current)
+        next.delete(driver.id)
+        return next
+      })
       onRefresh()
     } catch (deleteError) {
       const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
@@ -449,15 +481,93 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
     }
   }
 
+  async function deleteSelected() {
+    const selectedDrivers = drivers.filter((driver) => selectedIds.has(driver.id))
+    if (!selectedDrivers.length) return
+    const count = selectedDrivers.length
+    if (!window.confirm(`Permanently delete ${count} selected driver applications? This cannot be undone.`)) return
+    if (!supabase) { setError(supabaseSetupMessage); return }
+
+    setWorking('bulk')
+    setError('')
+    let photosRemoved = false
+    try {
+      const photoPaths = selectedDrivers.map((driver) => driver.ghana_card_photo).filter(Boolean)
+      if (photoPaths.length) {
+        const { error: photoError } = await supabase.storage
+          .from(GHANA_CARD_BUCKET)
+          .remove(photoPaths)
+        if (photoError) {
+          setError(`The Ghana Card photos could not be removed, so no applications were deleted: ${photoError.message}`)
+          return
+        }
+        photosRemoved = true
+      }
+
+      const selectedDriverIds = selectedDrivers.map((driver) => driver.id)
+      const { data: deletedRows, error: deleteError } = await supabase
+        .from('drivers')
+        .delete()
+        .in('id', selectedDriverIds)
+        .select('id')
+      if (deleteError) {
+        setError(photosRemoved
+          ? `The Ghana Card photos were removed, but the applications could not be deleted: ${deleteError.message}`
+          : deleteError.message)
+        return
+      }
+
+      const deletedIds = (deletedRows || []).map((driver) => driver.id)
+      if (!deletedIds.length) {
+        setError(photosRemoved
+          ? 'The Ghana Card photos were removed, but the selected applications could not be deleted.'
+          : 'The selected applications were not found or could not be deleted.')
+        return
+      }
+
+      const deletedIdSet = new Set(deletedIds)
+      onDelete(deletedIds)
+      setSelectedIds((current) => new Set([...current].filter((id) => !deletedIdSet.has(id))))
+      onRefresh()
+      if (deletedIds.length !== count) {
+        setError(`Deleted ${deletedIds.length} of ${count} selected applications; the remaining applications could not be deleted.`)
+      }
+    } catch (deleteError) {
+      const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
+      setError(photosRemoved
+        ? `The Ghana Card photos were removed, but the applications could not be deleted: ${message}`
+        : `The selected applications could not be deleted: ${message}`)
+    } finally {
+      setWorking('')
+    }
+  }
+
   return <div>
     <div className="mb-5 flex flex-wrap gap-2">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === status ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{status}</button>)}</div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
+    {listed.length > 0 && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+        <input className="h-4 w-4 accent-amber-700" type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} disabled={Boolean(working)} />
+        Select All ({listed.length})
+      </label>
+      {selectedCount > 0 && <div className="flex items-center gap-2">
+        <button className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50" onClick={deleteSelected} disabled={Boolean(working)}>
+          <Trash2 size={15} />Delete Selected ({selectedCount})
+        </button>
+        <button className={secondaryButtonClass} onClick={() => setSelectedIds(new Set())} disabled={Boolean(working)}>Clear</button>
+      </div>}
+    </div>}
     {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="flex items-start gap-3">
+          <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
+            <input className="h-4 w-4 accent-amber-700" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
+          </label>
+          <div>
           <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${String(driver.phone_number || '').replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+          </div>
         </div>
         <GhanaCardReview
           driver={driver}
@@ -466,7 +576,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
-      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}<button className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={working === driver.id} onClick={() => deleteDriver(driver)}><Trash2 size={15} />Delete</button></div></div>
+      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}<button className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={Boolean(working)} onClick={() => deleteDriver(driver)}><Trash2 size={15} />Delete</button></div></div>
     </article>)}</div>}
   </div>
 }
