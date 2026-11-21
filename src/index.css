@@ -4,8 +4,8 @@
 
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #1e293b;
-  background: #f1f5f9;
+  color: #cbd5e1;
+  background: #060b19;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -15,24 +15,27 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #f1f5f9;
+  background-color: #060b19;
   background-image:
-    radial-gradient(ellipse at 10% 12%, rgba(255, 255, 255, .9), transparent 34%),
-    radial-gradient(ellipse at 90% 8%, rgba(217, 119, 6, .08), transparent 34%),
-    radial-gradient(circle at 1px 1px, rgba(15, 23, 42, .025) 1px, transparent 0);
-  background-size: auto, auto, 28px 28px;
+    radial-gradient(ellipse at 12% -8%, rgba(217, 119, 6, .16), transparent 36%),
+    radial-gradient(ellipse at 88% 26%, rgba(37, 99, 235, .13), transparent 38%),
+    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
+  background-size: auto, auto, 56px 56px, 56px 56px;
 }
 .app-shell {
   min-height: 100vh;
-  background-color: #f1f5f9;
+  color: #cbd5e1;
+  background-color: #060b19;
   background-image:
-    radial-gradient(ellipse at 12% 14%, rgba(255, 255, 255, .92), transparent 36%),
-    radial-gradient(ellipse at 88% 8%, rgba(217, 119, 6, .08), transparent 34%),
-    radial-gradient(circle at 1px 1px, rgba(15, 23, 42, .025) 1px, transparent 0);
-  background-size: auto, auto, 28px 28px;
+    radial-gradient(ellipse at 14% 0%, rgba(217, 119, 6, .13), transparent 34%),
+    radial-gradient(ellipse at 88% 34%, rgba(37, 99, 235, .12), transparent 40%),
+    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
+  background-size: auto, auto, 56px 56px, 56px 56px;
 }
 .app-header {
-  background: linear-gradient(112deg, #0b1120 0%, #0f172a 58%, #111a2d 100%);
+  background: linear-gradient(112deg, #060b19 0%, #0b1120 58%, #0f172a 100%);
 }
 .app-header::before {
   position: absolute;
@@ -40,16 +43,20 @@ body {
   content: "";
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse at 76% 38%, rgba(217, 119, 6, .12), transparent 42%),
-    linear-gradient(rgba(255, 255, 255, .025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .025) 1px, transparent 1px);
-  background-size: auto, 42px 42px, 42px 42px;
+    radial-gradient(ellipse at 78% 40%, rgba(217, 119, 6, .2), transparent 40%),
+    radial-gradient(ellipse at 22% 100%, rgba(37, 99, 235, .12), transparent 38%),
+    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
 }
 .app-shell section,
 .app-shell article {
-  border-color: rgba(226, 232, 240, .8);
-  background-color: rgba(255, 255, 255, .95);
-  backdrop-filter: blur(8px);
+  border-color: rgba(71, 85, 105, .7);
+  border-top: 2px solid rgba(245, 158, 11, .8);
+  background-color: rgba(15, 23, 42, .9);
+  color: #e2e8f0;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(24px);
 }
 .app-shell article {
   position: relative;
@@ -61,15 +68,138 @@ body {
   left: 0;
   height: 2px;
   border-radius: 1rem 1rem 0 0;
-  background: linear-gradient(90deg, #0f172a, #d97706, #fcd34d);
+  background: linear-gradient(90deg, #f59e0b, #fcd34d, #f59e0b);
   content: "";
+}
+.app-shell [class~="bg-white"],
+.app-shell [class~="bg-white/95"],
+.app-shell [class~="bg-white/80"] {
+  background-color: rgba(15, 23, 42, .9) !important;
+}
+.app-shell [class~="bg-slate-50"],
+.app-shell [class~="bg-slate-50/70"],
+.app-shell [class~="bg-slate-50/60"],
+.app-shell [class~="bg-slate-100"],
+.app-shell [class~="bg-slate-100/80"] {
+  background-color: rgba(8, 14, 30, .88) !important;
+}
+.app-shell [class~="bg-slate-800/60"],
+.app-shell [class~="bg-slate-800/90"] {
+  background-color: rgba(30, 41, 59, .72) !important;
+}
+.app-shell [class~="bg-amber-50"],
+.app-shell [class~="bg-amber-50/60"],
+.app-shell [class~="bg-amber-50/40"] {
+  background-color: rgba(245, 158, 11, .12) !important;
+}
+.app-shell [class~="bg-amber-100"] {
+  background-color: rgba(245, 158, 11, .16) !important;
+}
+.app-shell [class~="bg-red-50"],
+.app-shell [class~="bg-red-100"] {
+  background-color: rgba(127, 29, 29, .3) !important;
+}
+.app-shell [class~="bg-green-50"],
+.app-shell [class~="bg-green-100"] {
+  background-color: rgba(6, 78, 59, .38) !important;
+}
+.app-shell [class~="bg-rose-50"] {
+  background-color: rgba(76, 5, 25, .6) !important;
+}
+.app-shell [class~="bg-rose-950/60"] {
+  background-color: rgba(76, 5, 25, .6) !important;
+}
+.app-shell [class~="bg-white/5"] {
+  background-color: rgba(255, 255, 255, .05) !important;
+}
+.app-shell [class~="text-navy"],
+.app-shell [class~="text-slateink"],
+.app-shell [class~="text-slate-900"] {
+  color: #f8fafc !important;
+}
+.app-shell [class~="text-slate-800"],
+.app-shell [class~="text-slate-700"] {
+  color: #e2e8f0 !important;
+}
+.app-shell [class~="text-slate-600"],
+.app-shell [class~="text-slate-500"],
+.app-shell [class~="text-slate-400"] {
+  color: #cbd5e1 !important;
+}
+.app-shell [class~="text-amber-950"],
+.app-shell [class~="text-amber-900"],
+.app-shell [class~="text-amber-800"],
+.app-shell [class~="text-amber-700"] {
+  color: #fcd34d !important;
+}
+.app-shell [class~="text-red-800"],
+.app-shell [class~="text-red-700"] {
+  color: #fecaca !important;
+}
+.app-shell [class~="text-green-900"],
+.app-shell [class~="text-green-800"],
+.app-shell [class~="text-green-700"] {
+  color: #a7f3d0 !important;
+}
+.app-shell [class~="text-rose-700"] {
+  color: #fda4af !important;
+}
+.app-shell [class~="border-slate-100"],
+.app-shell [class~="border-slate-200"],
+.app-shell [class~="border-slate-200/80"],
+.app-shell [class~="border-slate-300"] {
+  border-color: rgba(71, 85, 105, .7) !important;
+}
+.app-shell [class~="border-amber-100"],
+.app-shell [class~="border-amber-200"] {
+  border-color: rgba(245, 158, 11, .35) !important;
+}
+.app-shell [class~="border-red-200"] {
+  border-color: rgba(248, 113, 113, .4) !important;
+}
+.app-shell [class~="border-green-200"] {
+  border-color: rgba(16, 185, 129, .35) !important;
+}
+.app-shell [class~="border-rose-200"] {
+  border-color: rgba(244, 63, 94, .4) !important;
+}
+.app-shell input:not([type="checkbox"]):not([type="radio"]),
+.app-shell select,
+.app-shell textarea {
+  border-color: #334155;
+  background-color: #080e1e;
+  color: #f8fafc;
+}
+.app-shell input::placeholder,
+.app-shell textarea::placeholder {
+  color: #64748b;
+}
+.app-shell option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+.app-shell input[type="checkbox"],
+.app-shell input[type="radio"] {
+  accent-color: #f59e0b;
+}
+.app-shell .signature-canvas {
+  border-color: #475569;
+  background: #fff !important;
+}
+.app-shell [role="alert"].bg-red-50 {
+  border-color: rgba(248, 113, 113, .4) !important;
+  color: #fecaca !important;
+}
+.app-shell [role="status"].bg-amber-50 {
+  border-color: rgba(245, 158, 11, .4) !important;
+  color: #fde68a !important;
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 select {
   appearance: none;
   padding-right: 2.75rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23CBD5E1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right .875rem center;
   background-size: 1.1rem;

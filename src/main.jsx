@@ -18,11 +18,11 @@ class AppErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center">
-          <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-xl">
-            <h1 className="text-2xl font-bold text-slate-900">IBIS Fleet could not load</h1>
-            <p className="mt-3 text-slate-600">Something went wrong while opening the application. Reload the page to try again.</p>
-            <button className="mt-6 rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white" onClick={() => window.location.reload()}>
+        <main className="flex min-h-screen items-center justify-center bg-[#060B19] px-4 text-center text-slate-100">
+          <section className="max-w-md rounded-2xl border border-slate-700 bg-slate-900/90 p-8 shadow-2xl shadow-black/50 backdrop-blur-xl">
+            <h1 className="text-2xl font-bold text-white">IBIS Fleet could not load</h1>
+            <p className="mt-3 text-slate-300">Something went wrong while opening the application. Reload the page to try again.</p>
+            <button className="mt-6 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 px-5 py-3 font-bold tracking-wide text-slate-950 shadow-lg shadow-amber-500/25" onClick={() => window.location.reload()}>
               Reload application
             </button>
           </section>

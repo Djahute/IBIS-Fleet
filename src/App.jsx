@@ -78,12 +78,12 @@ function Field({ label, children, icon: Icon }) {
   return <label className="block text-sm font-semibold text-slateink"><span className="flex items-center gap-2">{Icon && <Icon aria-hidden="true" size={16} className="text-amberfleet" />}{label}</span><div className="mt-1.5">{children}</div></label>
 }
 
-const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-slate-900 shadow-sm outline-none transition duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-amber-600 focus:ring-4 focus:ring-amber-100/80'
-const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 px-5 py-3 font-semibold text-white shadow-md shadow-amber-600/20 transition-all hover:-translate-y-0.5 hover:from-amber-500 hover:to-amber-400 hover:shadow-lg active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:active:scale-100'
-const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 text-sm font-semibold text-slateink shadow-sm transition-all hover:border-amber-300 hover:bg-amber-50/80 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
-const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50'
-const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-red-600/20 transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-50'
-const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50'
+const inputClass = 'w-full rounded-xl border border-slate-700 bg-[#080E1E] px-4 py-3 text-white shadow-inner outline-none transition-all placeholder:text-slate-500 hover:border-slate-600 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/25'
+const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 px-5 py-3 font-bold tracking-wide text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
+const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-2.5 text-sm font-semibold text-slate-200 shadow-sm transition-all hover:border-slate-500 hover:bg-slate-700 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
+const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-100 shadow-sm transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-500/40 disabled:cursor-not-allowed disabled:opacity-50'
+const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-red-600/30 transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50'
+const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50'
 
 function ApplyPage() {
   const [licenseGate, setLicenseGate] = useState('')
@@ -180,7 +180,7 @@ function ApplyPage() {
   return (
     <Shell title="Driver Recruitment">
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-        <div className="mb-7 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 text-sm font-semibold leading-relaxed text-amber-950 shadow-md shadow-amber-900/5 sm:p-5 sm:text-base">
+        <div className="mb-7 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-slate-800 p-4 text-sm font-semibold leading-relaxed text-amber-100 shadow-lg shadow-black/30 sm:p-5 sm:text-base">
           GHS 0 Application Fee • Never pay anyone online • Onboarding deposits are paid only at the dealership after vehicle inspection.
         </div>
         {submitted ? (
@@ -252,7 +252,7 @@ function ApplyPage() {
                   <div className="mt-2 grid grid-cols-3 gap-3">{paymentChoices.map((item) => {
                     const PaymentIcon = item === 'Daily' ? Sun : item === 'Weekly' ? CalendarDays : Calendar
                     const selected = form.payment_preference === item
-                    return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition focus-within:ring-4 focus-within:ring-amber-100 ${selected ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50/40'}`}>
+                    return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-500/15 text-amber-100 shadow-lg shadow-amber-500/10' : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
                       <input className="sr-only" type="radio" name="payment_preference" value={item} checked={selected} onChange={update('payment_preference')} required />
                       <PaymentIcon size={20} className={selected ? 'text-amber-700' : 'text-slate-400'} />
                       {item}
@@ -279,7 +279,7 @@ function GateQuestion({ label, value, onChange }) {
   return <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"><legend className="px-1 text-sm font-semibold leading-relaxed text-slateink">{label}</legend><div className="mt-3 grid grid-cols-2 gap-3">{['Yes', 'No'].map((answer) => {
     const selected = value === answer
     const Icon = answer === 'Yes' ? Check : X
-    return <label key={answer} className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition focus-within:ring-4 focus-within:ring-amber-100 ${selected ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300'}`}>
+    return <label key={answer} className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-500/15 text-amber-100 shadow-lg shadow-amber-500/10' : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
       <input className="sr-only" type="radio" name={label} value={answer} checked={selected} onChange={() => onChange(answer)} />
       <Icon size={17} className={selected ? 'text-amber-700' : 'text-slate-400'} />{answer}
     </label>
@@ -358,7 +358,7 @@ function AdminPage() {
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
           <div role="tablist" aria-label="Operations sections" className="flex overflow-x-auto border-b border-slate-200 bg-slate-100/80 p-1">
-            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 rounded-lg px-4 py-3 text-sm font-semibold transition-all ${tab === item ? 'bg-slate-900 text-amber-300 shadow-sm' : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'}`}>{item}</button>)}
+            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 rounded-lg px-4 py-3 text-sm font-semibold transition-all ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{item}</button>)}
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
@@ -547,9 +547,9 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
   }
 
   return <div>
-    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-slate-900 text-amber-300 shadow-sm' : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'}`}>{status}</button>)}</div>
+    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
-    {listed.length > 0 && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+    {listed.length > 0 &&     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5">
       <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
         <input className="h-4 w-4 accent-amber-700" type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} disabled={Boolean(working)} />
         Select All ({listed.length})
@@ -598,10 +598,10 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           </button>
           {['Verified', 'Placed', 'Rejected'].map((status) => {
             const statusClass = status === 'Verified'
-              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-500'
+              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold shadow-md shadow-emerald-600/25'
               : status === 'Placed'
-                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-500'
-                : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md shadow-blue-600/25'
+                : 'border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-600 hover:text-white'
             return (
               <button
                 key={status}
@@ -748,7 +748,7 @@ function Inventory({ vehicles, onRefresh }) {
         <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
         <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
         <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
-        <div className="rounded-2xl border border-amber-100 bg-gradient-to-r from-amber-50 to-slate-50 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
+        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-slate-900 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
         {error && <div className="sm:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
         <button className={`${buttonClass} sm:col-span-2 lg:col-span-3 sm:justify-self-start`} disabled={busy}><Plus size={18} />{busy ? 'Saving…' : 'Add Vehicle'}</button>
       </form>
