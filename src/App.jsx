@@ -4,7 +4,7 @@ import SignatureCanvas from 'react-signature-canvas'
 import {
   ArrowLeft, BadgeCheck, Calendar, CalendarDays, CarFront, Check, ChevronRight,
   Clock3, Download, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus,
-  ShieldCheck, Star, Sun, UserRound, X
+  ShieldCheck, Star, Sun, Trash2, UserRound, X
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
 import IbisLogo from './IbisLogo'
@@ -358,7 +358,11 @@ function AdminPage() {
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
-            {tab === tabs[0] && <DriverPipeline drivers={drivers} onRefresh={() => setSession({ ...session })} />}
+            {tab === tabs[0] && <DriverPipeline
+              drivers={drivers}
+              onRefresh={() => setSession({ ...session })}
+              onDelete={(id) => setDrivers((current) => current.filter((driver) => driver.id !== id))}
+            />}
             {tab === tabs[1] && <Inventory vehicles={vehicles} onRefresh={() => setSession({ ...session })} />}
             {tab === tabs[2] && <ShowcaseLauncher navigate={navigate} />}
           </div>
@@ -368,7 +372,7 @@ function AdminPage() {
   )
 }
 
-function DriverPipeline({ drivers, onRefresh }) {
+function DriverPipeline({ drivers, onRefresh, onDelete }) {
   const [filter, setFilter] = useState('All')
   const [notes, setNotes] = useState({})
   const [working, setWorking] = useState('')
@@ -393,6 +397,58 @@ function DriverPipeline({ drivers, onRefresh }) {
     return updated
   }
 
+  async function deleteDriver(driver) {
+    if (!window.confirm("Permanently delete this driver application? This cannot be undone.")) return
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setWorking(driver.id)
+    setError('')
+    let applicationDeleted = false
+    let photoRemoved = false
+    try {
+      if (driver.ghana_card_photo) {
+        const { error: photoError } = await supabase.storage
+          .from(GHANA_CARD_BUCKET)
+          .remove([driver.ghana_card_photo])
+        if (photoError) {
+          setError(`The Ghana Card photo could not be removed, so the application was not deleted: ${photoError.message}`)
+          return
+        }
+        photoRemoved = true
+      }
+
+      const { data: deletedRows, error: deleteError } = await supabase
+        .from('drivers')
+        .delete()
+        .eq('id', driver.id)
+        .select('id')
+      if (deleteError) {
+        setError(photoRemoved
+          ? `The Ghana Card photo was removed, but the application could not be deleted: ${deleteError.message}`
+          : deleteError.message)
+        return
+      }
+      if (!deletedRows?.length) {
+        setError(photoRemoved
+          ? 'The Ghana Card photo was removed, but the driver application could not be deleted.'
+          : 'The driver application was not found or could not be deleted.')
+        return
+      }
+
+      applicationDeleted = true
+      onDelete(driver.id)
+      onRefresh()
+    } catch (deleteError) {
+      const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
+      setError(applicationDeleted
+        ? `Application deleted, but the driver list could not be updated: ${message}`
+        : photoRemoved
+          ? `The Ghana Card photo was removed, but the application could not be deleted: ${message}`
+          : `The application could not be deleted: ${message}`)
+    } finally {
+      setWorking('')
+    }
+  }
+
   return <div>
     <div className="mb-5 flex flex-wrap gap-2">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === status ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{status}</button>)}</div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
@@ -410,7 +466,7 @@ function DriverPipeline({ drivers, onRefresh }) {
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
-      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}</div></div>
+      <div className="mt-4 border-t border-slate-100 pt-4"><Field label="Admin Notes"><textarea className={`${inputClass} min-h-20 resize-y`} value={notes[driver.id] ?? driver.admin_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))} /></Field><div className="mt-3 flex flex-wrap gap-2"><button className={secondaryButtonClass} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>Save Notes</button>{['Verified', 'Placed', 'Rejected'].map((status) => <button key={status} className={`${status === 'Rejected' ? 'border-red-200 text-red-700 hover:bg-red-50' : secondaryButtonClass} rounded-lg border px-3 py-2 text-sm font-semibold`} disabled={working === driver.id} onClick={() => updateDriver(driver.id, { vetting_status: status })}>{status}</button>)}<button className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={working === driver.id} onClick={() => deleteDriver(driver)}><Trash2 size={15} />Delete</button></div></div>
     </article>)}</div>}
   </div>
 }
