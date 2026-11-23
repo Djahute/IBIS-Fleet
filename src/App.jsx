@@ -11,17 +11,28 @@ import IbisLogo from './IbisLogo'
 
 const areas = ['Weija', 'McCarthy Hill', 'Mallam', 'Gbawe', 'Kasoa', 'Dansoman', 'Spintex', 'Other']
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
-const carChoices = ['Hyundai i10', 'Kia Picanto', 'Toyota Vitz', 'Suzuki Alto', 'Any Fuel-Efficient Compact']
 const paymentChoices = ['Daily', 'Weekly', 'Monthly']
 const locations = ['Weija', 'Mallam', 'Kasoa', 'Spintex', 'Other']
 const vehicleStatuses = ['Available', 'Reserved', 'Placed']
+const vehicleFormStatuses = ['Available', 'Reserved']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
+const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
+const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
+
+function vehicleSummary(vehicle) {
+  return `${vehicle.car_year} ${vehicle.car_model} — ${vehicle.transmission || 'Automatic'}`
+}
+
+function isMissingColumnError(error, columns) {
+  const message = `${error?.message || ''} ${error?.details || ''}`.toLowerCase()
+  return ['PGRST204', '42703'].includes(error?.code) && columns.some((column) => message.includes(column))
+}
 
 function normalizeGhanaPhoneNumber(phone) {
   const digits = String(phone || '').replace(/\D/g, '')
@@ -29,7 +40,7 @@ function normalizeGhanaPhoneNumber(phone) {
   return digits
 }
 
-function compressGhanaCardPhoto(file) {
+function compressImage(file) {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file)
     const image = new Image()
@@ -98,11 +109,16 @@ function ApplyPage() {
   const [guarantorGate, setGuarantorGate] = useState('')
   const [form, setForm] = useState({
     full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
-    years_experience: '', app_rating: '', preferred_car: '', payment_preference: '', deposit_ready: ''
+    years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: ''
   })
+  const [vehicles, setVehicles] = useState([])
+  const [selectedVehicleId, setSelectedVehicleId] = useState('')
+  const [vehiclesLoading, setVehiclesLoading] = useState(true)
+  const [vehiclesError, setVehiclesError] = useState('')
   const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
+  const [submissionWarning, setSubmissionWarning] = useState('')
   const [nameConfirmed, setNameConfirmed] = useState(false)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -115,6 +131,7 @@ function ApplyPage() {
   const rejected = licenseGate === 'No' || guarantorGate === 'No'
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
+  const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === selectedVehicleId)
 
   useEffect(() => {
     if (!ghanaCardPhoto) { setPhotoPreview(''); return undefined }
@@ -122,6 +139,45 @@ function ApplyPage() {
     setPhotoPreview(previewUrl)
     return () => URL.revokeObjectURL(previewUrl)
   }, [ghanaCardPhoto])
+
+  useEffect(() => {
+    let active = true
+    if (!supabase) {
+      setVehiclesLoading(false)
+      setVehiclesError('Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.')
+      return () => { active = false }
+    }
+
+    supabase
+      .from('available_vehicles')
+      .select('id, car_model, car_year, transmission, initial_deposit, driver_daily_rate, driver_weekly_rate, driver_monthly_rate, contract_duration_months, status, photo_url')
+      .eq('status', 'Available')
+      .order('car_year', { ascending: false })
+      .then(({ data, error: inventoryError }) => {
+        if (!active) return
+        if (inventoryError) {
+          setVehiclesError(`${inventoryError.message} You can still choose the general compact-vehicle option.`)
+          return
+        }
+        setVehicles(data || [])
+      })
+      .catch((inventoryError) => {
+        if (active) {
+          const message = inventoryError instanceof Error ? inventoryError.message : 'The inventory request failed.'
+          setVehiclesError(`${message} You can still choose the general compact-vehicle option.`)
+        }
+      })
+      .finally(() => {
+        if (active) setVehiclesLoading(false)
+      })
+
+    return () => { active = false }
+  }, [])
+
+  function chooseVehicle(vehicle) {
+    setSelectedVehicleId(vehicle ? String(vehicle.id) : '')
+    setForm((current) => ({ ...current, preferred_car: vehicle ? vehicleSummary(vehicle) : ANY_AVAILABLE_VEHICLE }))
+  }
 
   function chooseGhanaCardPhoto(event) {
     const file = event.target.files?.[0]
@@ -150,7 +206,7 @@ function ApplyPage() {
     setBusy(true)
     let photoPath = ''
     try {
-      const compressedPhoto = await compressGhanaCardPhoto(ghanaCardPhoto)
+      const compressedPhoto = await compressImage(ghanaCardPhoto)
       photoPath = `${crypto.randomUUID()}.jpg`
       const { error: uploadError } = await supabase.storage
         .from(GHANA_CARD_BUCKET)
@@ -159,15 +215,27 @@ function ApplyPage() {
         setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.`)
         return
       }
-      const { error: insertError } = await supabase.from('drivers').insert({
+      const preferredVehicle = selectedVehicle ? vehicleSummary(selectedVehicle) : ANY_AVAILABLE_VEHICLE
+      const driverApplication = {
         ...form,
+        preferred_car: preferredVehicle,
+        preferred_vehicle: preferredVehicle,
+        selected_vehicle_id: selectedVehicle ? String(selectedVehicle.id) : null,
         ghana_card_number: form.ghana_card_number,
         ghana_card_photo: photoPath,
         years_experience: Number(form.years_experience),
         app_rating: Number(form.app_rating),
         has_two_guarantors: true,
         vetting_status: 'Pending'
-      })
+      }
+      let { error: insertError } = await supabase.from('drivers').insert(driverApplication)
+      let usedLegacySchema = false
+      if (insertError && isMissingColumnError(insertError, ['selected_vehicle_id', 'preferred_vehicle'])) {
+        const { selected_vehicle_id, preferred_vehicle, ...legacyApplication } = driverApplication
+        const { error: legacyInsertError } = await supabase.from('drivers').insert(legacyApplication)
+        insertError = legacyInsertError
+        usedLegacySchema = !legacyInsertError
+      }
       if (insertError) {
         if (photoPath) {
           const { error: cleanupError } = await supabase.storage.from(GHANA_CARD_BUCKET).remove([photoPath])
@@ -177,6 +245,9 @@ function ApplyPage() {
         }
         return
       }
+      setSubmissionWarning(usedLegacySchema
+        ? 'Your application was submitted, but the selected-vehicle ID fields are still being applied. The vehicle choice was saved as your preferred vehicle name.'
+        : '')
       setSubmitted(true)
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.')
@@ -196,6 +267,7 @@ function ApplyPage() {
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
             <h2 className="text-2xl font-bold text-navy">Application received</h2>
             <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The IBIS Fleet team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
+            {submissionWarning && <p className="mx-auto mt-3 max-w-md text-sm text-amber-800" role="status">{submissionWarning}</p>}
             <a
               className={`${buttonClass} mt-6`}
               href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I just submitted my driver application (Name: ${form.full_name}, Area: ${form.area_of_residence}, Preferred Vehicle: ${form.preferred_car}). Ready for verification.`)}`}
@@ -259,7 +331,55 @@ function ApplyPage() {
                   <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Current Bolt/Uber/Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
-                  <Field label="Preferred Compact Vehicle" icon={CarFront}><select className={inputClass} value={form.preferred_car} onChange={update('preferred_car')} required><option value="">Select vehicle</option>{carChoices.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <fieldset className="sm:col-span-2 lg:col-span-3">
+                    <legend className="flex items-center gap-2 text-sm font-semibold text-slateink"><CarFront aria-hidden="true" size={16} className="text-amberfleet" />Choose Your Preferred Work &amp; Pay Vehicle</legend>
+                    {vehiclesLoading && <p className="mt-3 text-sm text-slate-500" role="status">Loading available vehicles…</p>}
+                    {vehiclesError && <p className="mt-3 text-sm text-amber-800" role="status">{vehiclesError}</p>}
+                    {!vehiclesLoading && vehicles.length > 0 && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {vehicles.map((vehicle) => {
+                          const selected = String(vehicle.id) === selectedVehicleId
+                          const summary = vehicleSummary(vehicle)
+                          return (
+                            <button
+                              key={vehicle.id}
+                              type="button"
+                              aria-pressed={selected}
+                              aria-label={`Choose ${summary}`}
+                              className={`relative flex w-full gap-3 rounded-xl border p-3 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/15' : 'border-slate-700 bg-[#080E1E] hover:border-amber-500/60'}`}
+                              onClick={() => chooseVehicle(vehicle)}
+                            >
+                              {selected && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
+                              <div className="flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-500/25 bg-slate-900">
+                                {vehicle.photo_url
+                                  ? <img className="h-full w-full object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />
+                                  : <CarFront className="text-amber-400" size={38} aria-hidden="true" />}
+                              </div>
+                              <div className="min-w-0 flex-1 pr-5">
+                                <h3 className="font-bold leading-snug">{summary}</h3>
+                                {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-1 text-xs text-slate-300">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
+                                <p className="mt-1 text-xs font-semibold text-amber-300">GHS {money(vehicle.driver_weekly_rate)} / Week</p>
+                                <p className="text-xs text-slate-300">GHS {money(vehicle.driver_monthly_rate)} / Month</p>
+                                <p className="mt-1 text-xs text-slate-400">{vehicle.contract_duration_months} Months</p>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      aria-pressed={!selectedVehicleId}
+                      className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${!selectedVehicleId ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/15' : 'border-slate-700 bg-[#080E1E] hover:border-amber-500/60'}`}
+                      onClick={() => chooseVehicle(null)}
+                    >
+                      <span>
+                        <span className="block font-bold">Any Available Compact Vehicle</span>
+                        <span className="mt-1 block text-sm text-slate-300">Match me with the fastest available unit</span>
+                      </span>
+                      {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
+                    </button>
+                  </fieldset>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
                 </div>
                 <fieldset>
@@ -596,6 +716,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           <div>
           <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
+          {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
           </div>
         </div>
@@ -722,7 +843,8 @@ function GhanaCardReview({ driver, onDecline, onVerify }) {
 
 const newVehicle = {
   lot_name: '', lot_location: '', dealer_phone: '', car_model: '', car_year: '', plate_or_chassis: '',
-  dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '', weekly_commission_ghs: ''
+  dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '',
+  weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available'
 }
 
 function Inventory({ vehicles, onRefresh }) {
@@ -730,34 +852,112 @@ function Inventory({ vehicles, onRefresh }) {
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState('')
   const [busy, setBusy] = useState(false)
+  const [vehiclePhoto, setVehiclePhoto] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
   const weekly = Number(form.dealer_net_weekly || 0) + Number(form.weekly_commission_ghs || 0)
   const daily = Math.round(weekly / 6)
   const monthly = Math.round(weekly * 4.33)
   const listed = vehicles.filter((vehicle) => (locationFilter === 'All' || vehicle.lot_location === locationFilter) && (statusFilter === 'All' || vehicle.status === statusFilter))
 
+  useEffect(() => {
+    if (!vehiclePhoto) { setPhotoPreview(''); return undefined }
+    const previewUrl = URL.createObjectURL(vehiclePhoto)
+    setPhotoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [vehiclePhoto])
+
+  function chooseVehiclePhoto(event) {
+    const file = event.target.files?.[0]
+    setError('')
+    if (!file) { setVehiclePhoto(null); return }
+    if (!file.type.startsWith('image/')) {
+      event.target.value = ''
+      setVehiclePhoto(null)
+      setError('Choose a valid image file for the vehicle photo.')
+      return
+    }
+    setVehiclePhoto(file)
+  }
+
   async function saveVehicle(event) {
     event.preventDefault()
     setError('')
+    setWarning('')
     setBusy(true)
-    const { error: insertError } = await supabase.from('vehicles').insert({
-      ...form,
-      car_year: Number(form.car_year),
-      dealer_cash_price: Number(form.dealer_cash_price),
-      dealer_net_weekly: Number(form.dealer_net_weekly),
-      contract_duration_months: Number(form.contract_duration_months),
-      finders_fee_ghs: Number(form.finders_fee_ghs),
-      weekly_commission_ghs: Number(form.weekly_commission_ghs),
-      driver_all_in_weekly: weekly,
-      driver_all_in_daily: daily,
-      driver_all_in_monthly: monthly,
-      status: 'Available'
-    })
-    setBusy(false)
-    if (insertError) { setError(insertError.message); return }
-    setForm(newVehicle)
-    onRefresh()
+    let photoPath = ''
+    try {
+      let photoUrl = null
+      if (vehiclePhoto) {
+        const compressedPhoto = await compressImage(vehiclePhoto)
+        photoPath = `${crypto.randomUUID()}.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from(VEHICLE_PHOTO_BUCKET)
+          .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+        if (uploadError) {
+          setError(`${uploadError.message} Confirm the public "${VEHICLE_PHOTO_BUCKET}" storage bucket and upload policy are configured.`)
+          return
+        }
+        photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+      }
+
+      const vehicleData = {
+        ...form,
+        car_year: Number(form.car_year),
+        dealer_cash_price: Number(form.dealer_cash_price),
+        dealer_net_weekly: Number(form.dealer_net_weekly),
+        contract_duration_months: Number(form.contract_duration_months),
+        finders_fee_ghs: Number(form.finders_fee_ghs),
+        weekly_commission_ghs: Number(form.weekly_commission_ghs),
+        initial_deposit: form.initial_deposit === '' ? null : Number(form.initial_deposit),
+        driver_all_in_weekly: weekly,
+        driver_all_in_daily: daily,
+        driver_all_in_monthly: monthly,
+        photo_url: photoUrl
+      }
+      let { error: insertError } = await supabase.from('vehicles').insert(vehicleData)
+      let fallbackWarning = ''
+      if (insertError && isMissingColumnError(insertError, ['initial_deposit', 'transmission', 'photo_url'])) {
+        const { initial_deposit, transmission, photo_url, ...legacyVehicleData } = vehicleData
+        const { error: legacyInsertError } = await supabase.from('vehicles').insert(legacyVehicleData)
+        insertError = legacyInsertError
+        if (!legacyInsertError) {
+          fallbackWarning = 'Vehicle saved, but the inventory migration is still applying. Initial deposit, transmission, and photo details were not saved.'
+          if (photoPath) {
+            const { error: cleanupError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
+            if (cleanupError) fallbackWarning += ` The unused photo could not be removed: ${cleanupError.message}`
+          }
+        }
+      }
+      if (insertError) {
+        const { error: cleanupError } = photoPath
+          ? await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
+          : { error: null }
+        setError(cleanupError
+          ? `${insertError.message} The uploaded vehicle photo could not be removed: ${cleanupError.message}`
+          : insertError.message)
+        return
+      }
+      setForm(newVehicle)
+      setVehiclePhoto(null)
+      setWarning(fallbackWarning)
+      onRefresh()
+    } catch (saveError) {
+      let message = saveError instanceof Error ? saveError.message : 'The vehicle could not be saved.'
+      if (photoPath) {
+        try {
+          const { error: cleanupError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
+          if (cleanupError) message += ` The uploaded vehicle photo could not be removed: ${cleanupError.message}`
+        } catch (cleanupError) {
+          message += ` The uploaded vehicle photo could not be removed: ${cleanupError instanceof Error ? cleanupError.message : 'an unexpected error occurred.'}`
+        }
+      }
+      setError(message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return <div className="space-y-8">
@@ -771,11 +971,19 @@ function Inventory({ vehicles, onRefresh }) {
         <Field label="Plate or Chassis"><input className={inputClass} value={form.plate_or_chassis} onChange={update('plate_or_chassis')} required /></Field>
         <Field label="Dealer Cash Price (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_cash_price} onChange={update('dealer_cash_price')} required /></Field>
         <Field label="Dealer Net Weekly (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_net_weekly} onChange={update('dealer_net_weekly')} required /></Field>
+        <Field label="Initial Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.initial_deposit} onChange={update('initial_deposit')} /></Field>
+        <Field label="Transmission"><select className={inputClass} value={form.transmission} onChange={update('transmission')}><option>Automatic</option><option>Manual</option></select></Field>
+        <Field label="Vehicle Status"><select className={inputClass} value={form.status} onChange={update('status')}>{vehicleFormStatuses.map((status) => <option key={status}>{status}</option>)}</select></Field>
         <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
         <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
         <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
+        <Field label="Vehicle Photo (Optional)">
+          <input key={vehiclePhoto?.name || 'vehicle-photo-input'} className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" onChange={chooseVehiclePhoto} />
+          {photoPreview && <img className="mt-2 h-24 w-full rounded-lg border border-slate-200 object-cover" src={photoPreview} alt="Vehicle photo preview" />}
+        </Field>
         <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-slate-900 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
         {error && <div className="sm:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
+        {warning && <div className="sm:col-span-2 lg:col-span-3"><Notice>{warning}</Notice></div>}
         <button className={`${buttonClass} sm:col-span-2 lg:col-span-3 sm:justify-self-start`} disabled={busy}><Plus size={18} />{busy ? 'Saving…' : 'Add Vehicle'}</button>
       </form>
     </section>
@@ -792,9 +1000,11 @@ function VehicleCard({ vehicle, onRefresh }) {
     if (updateError) { setError(updateError.message); return }
     onRefresh()
   }
-  return <article className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
+  return <article className="rounded-xl border border-slate-200 p-4">
+    {vehicle.photo_url && <img className="mb-3 h-40 w-full rounded-lg object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />}
+    <div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p><p className="mt-1 text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
     <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
-    <div className="mt-4 flex flex-wrap gap-2">{vehicleStatuses.map((status) => <button key={status} className={secondaryButtonClass} onClick={() => setStatus(status)}>{status}</button>)}</div>{error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    <div className="mt-4 flex flex-wrap gap-2">{vehicleStatuses.map((status) => <button key={status} type="button" aria-pressed={vehicle.status === status} className={vehicle.status === status ? buttonClass : secondaryButtonClass} onClick={() => setStatus(status)}>{status}</button>)}</div>{error && <p className="mt-2 text-sm text-red-700">{error}</p>}
   </article>
 }
 
