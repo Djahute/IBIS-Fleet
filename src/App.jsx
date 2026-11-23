@@ -30,6 +30,18 @@ function vehicleSummary(vehicle) {
   return `${vehicle.car_year} ${vehicle.car_model} — ${vehicle.transmission || 'Automatic'}`
 }
 
+function vehiclePhotoObjectPath(photoUrl) {
+  if (!photoUrl) return ''
+  try {
+    const pathname = new URL(photoUrl).pathname
+    const prefix = `/storage/v1/object/public/${VEHICLE_PHOTO_BUCKET}/`
+    if (!pathname.startsWith(prefix)) return ''
+    return decodeURIComponent(pathname.slice(prefix.length))
+  } catch {
+    return ''
+  }
+}
+
 function isMissingColumnError(error, columns) {
   const message = `${error?.message || ''} ${error?.details || ''}`.toLowerCase()
   return ['PGRST204', '42703'].includes(error?.code) && columns.some((column) => message.includes(column))
@@ -856,14 +868,17 @@ const newVehicle = {
 }
 
 function Inventory({ vehicles, onRefresh }) {
-  const [form, setForm] = useState(newVehicle)
+  const [form, setForm] = useState({ ...newVehicle })
+  const [editingVehicleId, setEditingVehicleId] = useState(null)
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [error, setError] = useState('')
   const [warning, setWarning] = useState('')
   const [busy, setBusy] = useState(false)
   const [vehiclePhoto, setVehiclePhoto] = useState(null)
+  const [currentPhotoUrl, setCurrentPhotoUrl] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
+  const saveInProgress = useRef(false)
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
   const weekly = Number(form.dealer_net_weekly || 0) + Number(form.weekly_commission_ghs || 0)
   const daily = Math.round(weekly / 6)
@@ -871,11 +886,45 @@ function Inventory({ vehicles, onRefresh }) {
   const listed = vehicles.filter((vehicle) => (locationFilter === 'All' || vehicle.lot_location === locationFilter) && (statusFilter === 'All' || vehicle.status === statusFilter))
 
   useEffect(() => {
-    if (!vehiclePhoto) { setPhotoPreview(''); return undefined }
+    if (!vehiclePhoto) { setPhotoPreview(currentPhotoUrl); return undefined }
     const previewUrl = URL.createObjectURL(vehiclePhoto)
     setPhotoPreview(previewUrl)
     return () => URL.revokeObjectURL(previewUrl)
-  }, [vehiclePhoto])
+  }, [vehiclePhoto, currentPhotoUrl])
+
+  function editVehicle(vehicle) {
+    setForm({
+      lot_name: vehicle.lot_name || '',
+      lot_location: vehicle.lot_location || '',
+      dealer_phone: vehicle.dealer_phone || '',
+      car_model: vehicle.car_model || '',
+      car_year: String(vehicle.car_year ?? ''),
+      plate_or_chassis: vehicle.plate_or_chassis || '',
+      dealer_cash_price: String(vehicle.dealer_cash_price ?? ''),
+      dealer_net_weekly: String(vehicle.dealer_net_weekly ?? ''),
+      contract_duration_months: String(vehicle.contract_duration_months ?? '24'),
+      finders_fee_ghs: String(vehicle.finders_fee_ghs ?? ''),
+      weekly_commission_ghs: String(vehicle.weekly_commission_ghs ?? ''),
+      initial_deposit: String(vehicle.initial_deposit ?? ''),
+      transmission: vehicle.transmission || 'Automatic',
+      status: vehicle.status || 'Available'
+    })
+    setEditingVehicleId(vehicle.id)
+    setVehiclePhoto(null)
+    setCurrentPhotoUrl(vehicle.photo_url || '')
+    setError('')
+    setWarning('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancelEdit() {
+    setForm({ ...newVehicle })
+    setEditingVehicleId(null)
+    setVehiclePhoto(null)
+    setCurrentPhotoUrl('')
+    setError('')
+    setWarning('')
+  }
 
   function chooseVehiclePhoto(event) {
     const file = event.target.files?.[0]
@@ -890,14 +939,34 @@ function Inventory({ vehicles, onRefresh }) {
     setVehiclePhoto(file)
   }
 
+  async function persistVehicle(vehicleData) {
+    if (editingVehicleId !== null) {
+      return supabase.from('vehicles').update(vehicleData).eq('id', editingVehicleId).select('id')
+    }
+    return supabase.from('vehicles').insert(vehicleData).select('id')
+  }
+
+  async function removeVehiclePhoto(path, reason) {
+    if (!path) return ''
+    try {
+      const { error: removeError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([path])
+      return removeError ? `${reason}: ${removeError.message}` : ''
+    } catch (removeError) {
+      return `${reason}: ${removeError instanceof Error ? removeError.message : 'an unexpected error occurred.'}`
+    }
+  }
+
   async function saveVehicle(event) {
     event.preventDefault()
+    if (saveInProgress.current) return
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    saveInProgress.current = true
     setError('')
     setWarning('')
     setBusy(true)
     let photoPath = ''
     try {
-      let photoUrl = null
+      let photoUrl = currentPhotoUrl || null
       if (vehiclePhoto) {
         const compressedPhoto = await compressImage(vehiclePhoto)
         photoPath = `${crypto.randomUUID()}.jpg`
@@ -905,7 +974,8 @@ function Inventory({ vehicles, onRefresh }) {
           .from(VEHICLE_PHOTO_BUCKET)
           .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
         if (uploadError) {
-          setError(`${uploadError.message} Confirm the public "${VEHICLE_PHOTO_BUCKET}" storage bucket and upload policy are configured.`)
+          const cleanupMessage = await removeVehiclePhoto(photoPath, 'The uploaded vehicle photo could not be removed')
+          setError(`${uploadError.message} Confirm the public "${VEHICLE_PHOTO_BUCKET}" storage bucket and upload policy are configured.${cleanupMessage ? ` ${cleanupMessage}` : ''}`)
           return
         }
         photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
@@ -925,51 +995,65 @@ function Inventory({ vehicles, onRefresh }) {
         driver_all_in_monthly: monthly,
         photo_url: photoUrl
       }
-      let { error: insertError } = await supabase.from('vehicles').insert(vehicleData)
+      const isEditing = editingVehicleId !== null
+      let result = await persistVehicle(vehicleData)
+      let saveError = result.error
+      let saved = Boolean(result.data?.length)
       let fallbackWarning = ''
-      if (insertError && isMissingColumnError(insertError, ['initial_deposit', 'transmission', 'photo_url'])) {
+      let usedLegacySchema = false
+      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'photo_url'])) {
         const { initial_deposit, transmission, photo_url, ...legacyVehicleData } = vehicleData
-        const { error: legacyInsertError } = await supabase.from('vehicles').insert(legacyVehicleData)
-        insertError = legacyInsertError
-        if (!legacyInsertError) {
-          fallbackWarning = 'Vehicle saved, but the inventory migration is still applying. Initial deposit, transmission, and photo details were not saved.'
+        result = await persistVehicle(legacyVehicleData)
+        saveError = result.error
+        saved = Boolean(result.data?.length)
+        if (!saveError && saved) {
+          usedLegacySchema = true
+          fallbackWarning = `Vehicle ${isEditing ? 'updated' : 'saved'}, but the inventory migration is still applying. Initial deposit, transmission, and photo details were not saved.`
           if (photoPath) {
-            const { error: cleanupError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
-            if (cleanupError) fallbackWarning += ` The unused photo could not be removed: ${cleanupError.message}`
+            const cleanupMessage = await removeVehiclePhoto(photoPath, 'The unused photo could not be removed')
+            if (cleanupMessage) fallbackWarning += ` ${cleanupMessage}`
+            else photoPath = ''
           }
         }
       }
-      if (insertError) {
-        const { error: cleanupError } = photoPath
-          ? await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
-          : { error: null }
-        setError(cleanupError
-          ? `${insertError.message} The uploaded vehicle photo could not be removed: ${cleanupError.message}`
-          : insertError.message)
+      if (saveError) {
+        const cleanupMessage = await removeVehiclePhoto(photoPath, 'The uploaded vehicle photo could not be removed')
+        setError(`${saveError.message}${cleanupMessage ? ` ${cleanupMessage}` : ''}`)
         return
       }
-      setForm(newVehicle)
+      if (!saved) {
+        const cleanupMessage = await removeVehiclePhoto(photoPath, 'The uploaded vehicle photo could not be removed')
+        setError(`The vehicle was not found or could not be ${isEditing ? 'updated' : 'saved'}.${cleanupMessage ? ` ${cleanupMessage}` : ''}`)
+        return
+      }
+      if (photoPath && isEditing && !usedLegacySchema) {
+        const previousPhotoPath = vehiclePhotoObjectPath(currentPhotoUrl)
+        if (previousPhotoPath && previousPhotoPath !== photoPath) {
+          const cleanupMessage = await removeVehiclePhoto(previousPhotoPath, 'The previous vehicle photo could not be removed')
+          if (cleanupMessage) fallbackWarning += `${fallbackWarning ? ' ' : ''}${cleanupMessage}`
+        }
+      }
+      setForm({ ...newVehicle })
+      setEditingVehicleId(null)
       setVehiclePhoto(null)
+      setCurrentPhotoUrl('')
       setWarning(fallbackWarning)
       onRefresh()
     } catch (saveError) {
       let message = saveError instanceof Error ? saveError.message : 'The vehicle could not be saved.'
       if (photoPath) {
-        try {
-          const { error: cleanupError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
-          if (cleanupError) message += ` The uploaded vehicle photo could not be removed: ${cleanupError.message}`
-        } catch (cleanupError) {
-          message += ` The uploaded vehicle photo could not be removed: ${cleanupError instanceof Error ? cleanupError.message : 'an unexpected error occurred.'}`
-        }
+        const cleanupMessage = await removeVehiclePhoto(photoPath, 'The uploaded vehicle photo could not be removed')
+        if (cleanupMessage) message += ` ${cleanupMessage}`
       }
       setError(message)
     } finally {
+      saveInProgress.current = false
       setBusy(false)
     }
   }
 
   return <div className="space-y-8">
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">Add Lot Vehicle</h2><p className="mt-1 text-sm text-slate-600">Private dealer and driver rates are visible to operations only.</p>
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Lot Vehicle' : 'Add Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private dealer and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
         <Field label="Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select location</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></Field>
@@ -988,31 +1072,93 @@ function Inventory({ vehicles, onRefresh }) {
         <Field label="Vehicle Photo (Optional)">
           <input key={vehiclePhoto?.name || 'vehicle-photo-input'} className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" onChange={chooseVehiclePhoto} />
           {photoPreview && <img className="mt-2 h-24 w-full rounded-lg border border-slate-200 object-cover" src={photoPreview} alt="Vehicle photo preview" />}
+          {currentPhotoUrl && !vehiclePhoto && <p className="mt-1 text-xs text-slate-500">Choose a new photo to replace the current one.</p>}
         </Field>
         <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-slate-900 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
         {error && <div className="sm:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
         {warning && <div className="sm:col-span-2 lg:col-span-3"><Notice>{warning}</Notice></div>}
-        <button className={`${buttonClass} sm:col-span-2 lg:col-span-3 sm:justify-self-start`} disabled={busy}><Plus size={18} />{busy ? 'Saving…' : 'Add Vehicle'}</button>
+        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+          <button type="submit" className={buttonClass} disabled={busy}>
+            {busy ? 'Saving...' : editingVehicleId !== null ? <><Check size={18} />Update Vehicle</> : <><Plus size={18} />Add Vehicle</>}
+          </button>
+          {editingVehicleId !== null && <button type="button" className={secondaryButtonClass} onClick={cancelEdit} disabled={busy}>Cancel Edit</button>}
+        </div>
       </form>
     </section>
     <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by lot location" className={`${inputClass} w-auto`} value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}><option>All</option>{locations.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter by vehicle status" className={`${inputClass} w-auto`} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></div></div>
-      {listed.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="mt-4 grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} onRefresh={onRefresh} />)}</div>}
+      {listed.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="mt-4 grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} onEdit={editVehicle} onRefresh={onRefresh} onWarning={setWarning} saving={busy} />)}</div>}
     </section>
   </div>
 }
 
-function VehicleCard({ vehicle, onRefresh }) {
+function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
   const [error, setError] = useState('')
+  const [working, setWorking] = useState(false)
+
   async function setStatus(status) {
-    const { error: updateError } = await supabase.from('vehicles').update({ status }).eq('id', vehicle.id)
-    if (updateError) { setError(updateError.message); return }
-    onRefresh()
+    if (working || saving) return
+    setWorking(true)
+    setError('')
+    try {
+      const { error: updateError } = await supabase.from('vehicles').update({ status }).eq('id', vehicle.id)
+      if (updateError) { setError(updateError.message); return }
+      onRefresh()
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'The vehicle status could not be updated.')
+    } finally {
+      setWorking(false)
+    }
   }
+
+  async function deleteVehicle() {
+    if (working || saving) return
+    if (!window.confirm("Permanently delete this vehicle from Lot Inventory?")) return
+    setWorking(true)
+    setError('')
+    try {
+      const { data: deletedRows, error: deleteError } = await supabase
+        .from('vehicles')
+        .delete()
+        .eq('id', vehicle.id)
+        .select('id')
+      if (deleteError) { setError(deleteError.message); return }
+      if (!deletedRows?.length) { setError('The vehicle was not found or could not be deleted.'); return }
+
+      let cleanupWarning = ''
+      if (vehicle.photo_url) {
+        const photoPath = vehiclePhotoObjectPath(vehicle.photo_url)
+        if (!photoPath) {
+          cleanupWarning = 'The vehicle was deleted, but its photo was not recognized as a vehicle-photos upload and could not be removed.'
+        } else {
+          try {
+            const { error: photoError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
+            if (photoError) cleanupWarning = `The vehicle was deleted, but its uploaded photo could not be removed: ${photoError.message}`
+          } catch (photoError) {
+            cleanupWarning = `The vehicle was deleted, but its uploaded photo could not be removed: ${photoError instanceof Error ? photoError.message : 'an unexpected error occurred.'}`
+          }
+        }
+      }
+      if (cleanupWarning) onWarning(cleanupWarning)
+      onRefresh()
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'The vehicle could not be deleted.')
+    } finally {
+      setWorking(false)
+    }
+  }
+
   return <article className="rounded-xl border border-slate-200 p-4">
     {vehicle.photo_url && <img className="mb-3 h-40 w-full rounded-lg object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />}
     <div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p><p className="mt-1 text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
     <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
-    <div className="mt-4 flex flex-wrap gap-2">{vehicleStatuses.map((status) => <button key={status} type="button" aria-pressed={vehicle.status === status} className={vehicle.status === status ? buttonClass : secondaryButtonClass} onClick={() => setStatus(status)}>{status}</button>)}</div>{error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    <div className="mt-4 flex flex-wrap gap-2">
+      {vehicleStatuses.map((status) => <button key={status} type="button" aria-pressed={vehicle.status === status} className={vehicle.status === status ? buttonClass : secondaryButtonClass} onClick={() => setStatus(status)} disabled={working || saving}>{status}</button>)}
+      <button type="button" className={secondaryButtonClass} onClick={() => onEdit(vehicle)} disabled={working || saving}>Edit</button>
+      <button type="button" className="inline-flex items-center gap-1 rounded-xl border border-red-300/70 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50" onClick={deleteVehicle} disabled={working || saving}>
+        <Trash2 size={15} aria-hidden="true" />Delete
+      </button>
+    </div>
+    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </article>
 }
 
