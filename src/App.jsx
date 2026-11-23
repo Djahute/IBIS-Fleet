@@ -114,8 +114,35 @@ const inputClass = 'w-full rounded-xl border border-slate-700 bg-[#080E1E] px-4 
 const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 px-5 py-3 font-bold tracking-wide text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
 const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-2.5 text-sm font-semibold text-slate-200 shadow-sm transition-all hover:border-slate-500 hover:bg-slate-700 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
 const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-100 shadow-sm transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-500/40 disabled:cursor-not-allowed disabled:opacity-50'
-const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-red-600/30 transition-all hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50'
+const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50'
 const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+
+function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onDelete, busy }) {
+  if (!itemCount) return null
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700/80 bg-[#080E1E] px-3.5 py-2.5">
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
+        <input
+          className="accent-amber-500 h-4 w-4 rounded cursor-pointer"
+          type="checkbox"
+          aria-label={`Select all visible ${itemLabel}`}
+          checked={allSelected}
+          onChange={onToggleAll}
+          disabled={busy}
+        />
+        Select All ({itemCount})
+      </label>
+      {selectedCount > 0 && (
+        <div className="flex items-center gap-2">
+          <button type="button" className="text-sm font-semibold text-slate-300 hover:text-white hover:underline disabled:opacity-50" onClick={onClear} disabled={busy}>Clear</button>
+          <button type="button" className={deleteButtonClass} onClick={onDelete} disabled={busy}>
+            <Trash2 size={15} aria-hidden="true" />Delete Selected ({selectedCount})
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ApplyPage() {
   const [licenseGate, setLicenseGate] = useState('')
@@ -536,7 +563,14 @@ function AdminPage() {
                 setDrivers((current) => current.filter((driver) => !deletedIds.has(driver.id)))
               }}
             />}
-            {tab === tabs[1] && <Inventory vehicles={vehicles} onRefresh={() => setSession({ ...session })} />}
+            {tab === tabs[1] && <Inventory
+              vehicles={vehicles}
+              onRefresh={() => setSession({ ...session })}
+              onDelete={(ids) => {
+                const deletedIds = new Set(ids)
+                setVehicles((current) => current.filter((vehicle) => !deletedIds.has(vehicle.id)))
+              }}
+            />}
             {tab === tabs[2] && <ShowcaseLauncher navigate={navigate} />}
           </div>
         </div>
@@ -552,10 +586,9 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
   const [working, setWorking] = useState('')
   const [error, setError] = useState('')
   const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
-  const selectedDriverIds = drivers.filter((driver) => selectedIds.has(driver.id)).map((driver) => driver.id)
-  const selectedCount = selectedDriverIds.length
-  const selectedVisibleCount = listed.filter((driver) => selectedIds.has(driver.id)).length
-  const allVisibleSelected = listed.length > 0 && selectedVisibleCount === listed.length
+  const selectedVisibleDrivers = listed.filter((driver) => selectedIds.has(driver.id))
+  const selectedCount = selectedVisibleDrivers.length
+  const allVisibleSelected = listed.length > 0 && selectedCount === listed.length
 
   function toggleSelectAll() {
     setSelectedIds((current) => {
@@ -564,6 +597,11 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
       else listed.forEach((driver) => next.add(driver.id))
       return next
     })
+  }
+
+  function changeFilter(status) {
+    setFilter(status)
+    setSelectedIds(new Set())
   }
 
   function toggleSelected(driverId, selected) {
@@ -652,28 +690,15 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
   }
 
   async function deleteSelected() {
-    const selectedDrivers = drivers.filter((driver) => selectedIds.has(driver.id))
+    const selectedDrivers = selectedVisibleDrivers
     if (!selectedDrivers.length) return
     const count = selectedDrivers.length
-    if (!window.confirm(`Permanently delete ${count} selected driver applications? This cannot be undone.`)) return
+    if (!window.confirm(`Permanently delete ${count} selected records? This cannot be undone.`)) return
     if (!supabase) { setError(supabaseSetupMessage); return }
 
     setWorking('bulk')
     setError('')
-    let photosRemoved = false
     try {
-      const photoPaths = selectedDrivers.map((driver) => driver.ghana_card_photo).filter(Boolean)
-      if (photoPaths.length) {
-        const { error: photoError } = await supabase.storage
-          .from(GHANA_CARD_BUCKET)
-          .remove(photoPaths)
-        if (photoError) {
-          setError(`The Ghana Card photos could not be removed, so no applications were deleted: ${photoError.message}`)
-          return
-        }
-        photosRemoved = true
-      }
-
       const selectedDriverIds = selectedDrivers.map((driver) => driver.id)
       const { data: deletedRows, error: deleteError } = await supabase
         .from('drivers')
@@ -681,57 +706,61 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         .in('id', selectedDriverIds)
         .select('id')
       if (deleteError) {
-        setError(photosRemoved
-          ? `The Ghana Card photos were removed, but the applications could not be deleted: ${deleteError.message}`
-          : deleteError.message)
+        setError(deleteError.message)
         return
       }
 
       const deletedIds = (deletedRows || []).map((driver) => driver.id)
       if (!deletedIds.length) {
-        setError(photosRemoved
-          ? 'The Ghana Card photos were removed, but the selected applications could not be deleted.'
-          : 'The selected applications were not found or could not be deleted.')
+        setError('The selected applications were not found or could not be deleted.')
         return
       }
 
       const deletedIdSet = new Set(deletedIds)
+      const deletedDrivers = selectedDrivers.filter((driver) => deletedIdSet.has(driver.id))
       onDelete(deletedIds)
       setSelectedIds((current) => new Set([...current].filter((id) => !deletedIdSet.has(id))))
       onRefresh()
-      if (deletedIds.length !== count) {
-        setError(`Deleted ${deletedIds.length} of ${count} selected applications; the remaining applications could not be deleted.`)
+      const errors = []
+      const photoPaths = deletedDrivers.map((driver) => driver.ghana_card_photo).filter(Boolean)
+      if (photoPaths.length) {
+        try {
+          const { error: photoError } = await supabase.storage.from(GHANA_CARD_BUCKET).remove(photoPaths)
+          if (photoError) errors.push(`The applications were deleted, but their Ghana Card photos could not be removed: ${photoError.message}`)
+        } catch (photoError) {
+          errors.push(`The applications were deleted, but their Ghana Card photos could not be removed: ${photoError instanceof Error ? photoError.message : 'an unexpected error occurred.'}`)
+        }
       }
+      if (deletedIds.length !== count) {
+        errors.push(`Deleted ${deletedIds.length} of ${count} selected applications; the remaining applications could not be deleted.`)
+      }
+      if (errors.length) setError(errors.join(' '))
     } catch (deleteError) {
       const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
-      setError(photosRemoved
-        ? `The Ghana Card photos were removed, but the applications could not be deleted: ${message}`
-        : `The selected applications could not be deleted: ${message}`)
+      setError(`The selected applications could not be deleted: ${message}`)
     } finally {
       setWorking('')
     }
   }
 
   return <div>
-    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
+    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => changeFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
-    {listed.length > 0 &&     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2.5">
-      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
-        <input className="h-4 w-4 accent-amber-700" type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} disabled={Boolean(working)} />
-        Select All ({listed.length})
-      </label>
-      {selectedCount > 0 && <div className="flex items-center gap-2">
-        <button className={deleteButtonClass} onClick={deleteSelected} disabled={Boolean(working)}>
-          <Trash2 size={15} />Delete Selected ({selectedCount})
-        </button>
-        <button className={secondaryButtonClass} onClick={() => setSelectedIds(new Set())} disabled={Boolean(working)}>Clear</button>
-      </div>}
-    </div>}
+    <BulkActionBar
+      itemCount={listed.length}
+      itemLabel="driver applications"
+      selectedCount={selectedCount}
+      allSelected={allVisibleSelected}
+      onToggleAll={toggleSelectAll}
+      onClear={() => setSelectedIds(new Set())}
+      onDelete={deleteSelected}
+      busy={Boolean(working)}
+    />
     {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
-            <input className="h-4 w-4 accent-amber-700" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
+            <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
           </label>
           <div>
           <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
@@ -867,14 +896,18 @@ const newVehicle = {
   weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available'
 }
 
-function Inventory({ vehicles, onRefresh }) {
+function Inventory({ vehicles, onRefresh, onDelete }) {
   const [form, setForm] = useState({ ...newVehicle })
   const [editingVehicleId, setEditingVehicleId] = useState(null)
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [error, setError] = useState('')
   const [warning, setWarning] = useState('')
+  const [bulkError, setBulkError] = useState('')
+  const [bulkWarning, setBulkWarning] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [vehiclePhoto, setVehiclePhoto] = useState(null)
   const [currentPhotoUrl, setCurrentPhotoUrl] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
@@ -884,6 +917,94 @@ function Inventory({ vehicles, onRefresh }) {
   const daily = Math.round(weekly / 6)
   const monthly = Math.round(weekly * 4.33)
   const listed = vehicles.filter((vehicle) => (locationFilter === 'All' || vehicle.lot_location === locationFilter) && (statusFilter === 'All' || vehicle.status === statusFilter))
+  const selectedVisibleVehicles = listed.filter((vehicle) => selectedIds.has(vehicle.id))
+  const allVisibleSelected = listed.length > 0 && selectedVisibleVehicles.length === listed.length
+
+  function changeFilters(updateFilter) {
+    updateFilter()
+    setSelectedIds(new Set())
+  }
+
+  function toggleVehicleSelected(id, checked) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (allVisibleSelected) listed.forEach((vehicle) => next.delete(vehicle.id))
+      else listed.forEach((vehicle) => next.add(vehicle.id))
+      return next
+    })
+  }
+
+  function handleDeletedVehicles(ids) {
+    const deletedIds = new Set(ids)
+    setSelectedIds((current) => new Set([...current].filter((id) => !deletedIds.has(id))))
+    onDelete(ids)
+  }
+
+  async function deleteSelectedVehicles() {
+    const selectedVehicles = selectedVisibleVehicles
+    if (!selectedVehicles.length || deleting) return
+    const count = selectedVehicles.length
+    if (!window.confirm(`Permanently delete ${count} selected records? This cannot be undone.`)) return
+    if (!supabase) { setBulkError(supabaseSetupMessage); return }
+
+    setDeleting(true)
+    setBulkError('')
+    setBulkWarning('')
+    try {
+      const selectedVehicleIds = selectedVehicles.map((vehicle) => vehicle.id)
+      const { data: deletedRows, error: deleteError } = await supabase
+        .from('vehicles')
+        .delete()
+        .in('id', selectedVehicleIds)
+        .select('id')
+      if (deleteError) { setBulkError(deleteError.message); return }
+
+      const deletedIds = (deletedRows || []).map((vehicle) => vehicle.id)
+      if (!deletedIds.length) {
+        setBulkError('The selected vehicles were not found or could not be deleted.')
+        return
+      }
+
+      const deletedIdSet = new Set(deletedIds)
+      const deletedVehicles = selectedVehicles.filter((vehicle) => deletedIdSet.has(vehicle.id))
+      handleDeletedVehicles(deletedIds)
+      onRefresh()
+
+      const warnings = []
+      const photoPaths = []
+      deletedVehicles.forEach((vehicle) => {
+        if (!vehicle.photo_url) return
+        const path = vehiclePhotoObjectPath(vehicle.photo_url)
+        if (path) photoPaths.push(path)
+        else warnings.push(`The photo for ${vehicle.car_model} ${vehicle.car_year} was not recognized as a vehicle-photos upload.`)
+      })
+      if (photoPaths.length) {
+        try {
+          const { error: photoError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove(photoPaths)
+          if (photoError) warnings.push(`The vehicles were deleted, but their uploaded photos could not be removed: ${photoError.message}`)
+        } catch (photoError) {
+          warnings.push(`The vehicles were deleted, but their uploaded photos could not be removed: ${photoError instanceof Error ? photoError.message : 'an unexpected error occurred.'}`)
+        }
+      }
+      if (deletedIds.length !== count) {
+        warnings.push(`Deleted ${deletedIds.length} of ${count} selected vehicles; the remaining vehicles could not be deleted.`)
+      }
+      if (warnings.length) setBulkWarning(warnings.join(' '))
+    } catch (deleteError) {
+      setBulkError(deleteError instanceof Error ? deleteError.message : 'The selected vehicles could not be deleted.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   useEffect(() => {
     if (!vehiclePhoto) { setPhotoPreview(currentPhotoUrl); return undefined }
@@ -1085,13 +1206,27 @@ function Inventory({ vehicles, onRefresh }) {
         </div>
       </form>
     </section>
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by lot location" className={`${inputClass} w-auto`} value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}><option>All</option>{locations.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter by vehicle status" className={`${inputClass} w-auto`} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></div></div>
-      {listed.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="mt-4 grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} onEdit={editVehicle} onRefresh={onRefresh} onWarning={setWarning} saving={busy} />)}</div>}
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by lot location" className={`${inputClass} w-auto`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option>All</option>{locations.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter by vehicle status" className={`${inputClass} w-auto`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option>All</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></div></div>
+      {bulkError && <div className="mt-4"><Notice error>{bulkError}</Notice></div>}
+      {bulkWarning && <div className="mt-4"><Notice>{bulkWarning}</Notice></div>}
+      <div className="mt-4">
+        <BulkActionBar
+          itemCount={listed.length}
+          itemLabel="lot vehicles"
+          selectedCount={selectedVisibleVehicles.length}
+          allSelected={allVisibleSelected}
+          onToggleAll={toggleSelectAll}
+          onClear={() => setSelectedIds(new Set())}
+          onDelete={deleteSelectedVehicles}
+          busy={deleting}
+        />
+      </div>
+      {listed.length === 0 ? <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} selected={selectedIds.has(vehicle.id)} onToggleSelected={toggleVehicleSelected} onEdit={editVehicle} onDelete={handleDeletedVehicles} onRefresh={onRefresh} onWarning={setWarning} saving={busy || deleting} />)}</div>}
     </section>
   </div>
 }
 
-function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
+function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, onRefresh, onWarning, saving }) {
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
 
@@ -1102,6 +1237,7 @@ function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
     try {
       const { error: updateError } = await supabase.from('vehicles').update({ status }).eq('id', vehicle.id)
       if (updateError) { setError(updateError.message); return }
+      onToggleSelected(vehicle.id, false)
       onRefresh()
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'The vehicle status could not be updated.')
@@ -1124,6 +1260,8 @@ function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
       if (deleteError) { setError(deleteError.message); return }
       if (!deletedRows?.length) { setError('The vehicle was not found or could not be deleted.'); return }
 
+      onDelete([vehicle.id])
+      onRefresh()
       let cleanupWarning = ''
       if (vehicle.photo_url) {
         const photoPath = vehiclePhotoObjectPath(vehicle.photo_url)
@@ -1139,7 +1277,6 @@ function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
         }
       }
       if (cleanupWarning) onWarning(cleanupWarning)
-      onRefresh()
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'The vehicle could not be deleted.')
     } finally {
@@ -1147,7 +1284,10 @@ function VehicleCard({ vehicle, onEdit, onRefresh, onWarning, saving }) {
     }
   }
 
-  return <article className="rounded-xl border border-slate-200 p-4">
+  return <article className="relative rounded-xl border border-slate-200 p-4">
+    <label className="absolute left-6 top-6 z-10 cursor-pointer rounded bg-slate-950/85 p-1.5 shadow" aria-label={`Select ${vehicle.car_model} ${vehicle.car_year}`}>
+      <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selected} onChange={(event) => onToggleSelected(vehicle.id, event.target.checked)} disabled={working || saving} />
+    </label>
     {vehicle.photo_url && <img className="mb-3 h-40 w-full rounded-lg object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />}
     <div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p><p className="mt-1 text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
     <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
