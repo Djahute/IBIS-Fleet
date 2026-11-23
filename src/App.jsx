@@ -58,9 +58,10 @@ function compressImage(file) {
     const objectUrl = URL.createObjectURL(file)
     const image = new Image()
     image.onload = () => {
+      const scale = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight))
+      const width = Math.round(image.naturalWidth * scale)
+      const height = Math.round(image.naturalHeight * scale)
       URL.revokeObjectURL(objectUrl)
-      const width = Math.min(image.naturalWidth, 800)
-      const height = Math.round(image.naturalHeight * width / image.naturalWidth)
       if (!width || !height) { reject(new Error('The selected image could not be read.')); return }
       const canvas = document.createElement('canvas')
       canvas.width = width
@@ -79,6 +80,16 @@ function compressImage(file) {
     }
     image.src = objectUrl
   })
+}
+
+async function removeGhanaCardPhoto(path) {
+  if (!supabase || !path) return ''
+  try {
+    const { error } = await supabase.storage.from(GHANA_CARD_BUCKET).remove([path])
+    return error?.message || ''
+  } catch (removeError) {
+    return removeError instanceof Error ? removeError.message : 'an unexpected error occurred.'
+  }
 }
 
 function Shell({ title, children, back }) {
@@ -104,6 +115,17 @@ function Shell({ title, children, back }) {
 
 function Notice({ children, error = false }) {
   return <div role={error ? 'alert' : 'status'} className={`rounded-xl border p-4 text-sm ${error ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>{children}</div>
+}
+
+function VehicleThumbnail({ photoUrl, alt, className = '' }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <div className={`flex items-center justify-center overflow-hidden rounded-xl border border-amber-500/25 bg-slate-900 ${className}`}>
+      {photoUrl && !failed
+        ? <img className="h-full w-full object-cover" src={photoUrl} alt={alt} onError={() => setFailed(true)} />
+        : <CarFront className="text-amber-400" size={40} aria-hidden="true" />}
+    </div>
+  )
 }
 
 function Field({ label, children, icon: Icon }) {
@@ -162,6 +184,7 @@ function ApplyPage() {
   const [nameConfirmed, setNameConfirmed] = useState(false)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
+  const submissionInProgress = useRef(false)
   const [error, setError] = useState(supabaseSetupMessage)
   const [submitted, setSubmitted] = useState(false)
   const update = (key) => (event) => {
@@ -196,7 +219,7 @@ function ApplyPage() {
       .then(({ data, error: inventoryError }) => {
         if (!active) return
         if (inventoryError) {
-          console.error('Could not load available public vehicle inventory:', inventoryError)
+          console.warn('Could not load available public vehicle inventory; using the general vehicle option:', inventoryError.message)
           setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
           return
         }
@@ -204,7 +227,7 @@ function ApplyPage() {
       })
       .catch((inventoryError) => {
         if (active) {
-          console.error('Could not load available public vehicle inventory:', inventoryError)
+          console.warn('Could not load available public vehicle inventory; using the general vehicle option:', inventoryError)
           setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
         }
       })
@@ -235,6 +258,7 @@ function ApplyPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (submissionInProgress.current) return
     setSubmitAttempted(true)
     setError('')
     if (!ready) {
@@ -250,8 +274,10 @@ function ApplyPage() {
     if (!nameConfirmed) { setError('Confirm that the entered name matches your physical Ghana Card.'); return }
     if (!ghanaCardPhoto) { setPhotoError('Upload a clear photo of the front of your Ghana Card.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
+    submissionInProgress.current = true
     setBusy(true)
     let photoPath = ''
+    let applicationInsertAttempted = false
     try {
       const compressedPhoto = await compressImage(ghanaCardPhoto)
       photoPath = `${crypto.randomUUID()}.jpg`
@@ -259,7 +285,8 @@ function ApplyPage() {
         .from(GHANA_CARD_BUCKET)
         .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
       if (uploadError) {
-        setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.`)
+        const cleanupMessage = await removeGhanaCardPhoto(photoPath)
+        setError(`${uploadError.message} Confirm the private "${GHANA_CARD_BUCKET}" storage bucket and upload policy are configured.${cleanupMessage ? ` The uploaded image could not be removed: ${cleanupMessage}` : ''}`)
         return
       }
       const preferredVehicle = selectedVehicle ? vehicleSummary(selectedVehicle) : ANY_AVAILABLE_VEHICLE
@@ -275,6 +302,7 @@ function ApplyPage() {
         has_two_guarantors: true,
         vetting_status: 'Pending'
       }
+      applicationInsertAttempted = true
       let { error: insertError } = await supabase.from('drivers').insert(driverApplication)
       let usedLegacySchema = false
       if (insertError && isMissingColumnError(insertError, ['selected_vehicle_id', 'preferred_vehicle'])) {
@@ -284,12 +312,8 @@ function ApplyPage() {
         usedLegacySchema = !legacyInsertError
       }
       if (insertError) {
-        if (photoPath) {
-          const { error: cleanupError } = await supabase.storage.from(GHANA_CARD_BUCKET).remove([photoPath])
-          setError(cleanupError ? `${insertError.message} The uploaded private image could not be removed: ${cleanupError.message}` : insertError.message)
-        } else {
-          setError(insertError.message)
-        }
+        const cleanupMessage = await removeGhanaCardPhoto(photoPath)
+        setError(`${insertError.message}${cleanupMessage ? ` The uploaded private image could not be removed: ${cleanupMessage}` : ''}`)
         return
       }
       setSubmissionWarning(usedLegacySchema
@@ -297,8 +321,14 @@ function ApplyPage() {
         : '')
       setSubmitted(true)
     } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.')
+      let message = submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.'
+      if (photoPath && !applicationInsertAttempted) {
+        const cleanupMessage = await removeGhanaCardPhoto(photoPath)
+        if (cleanupMessage) message += ` The uploaded private image could not be removed: ${cleanupMessage}`
+      }
+      setError(message)
     } finally {
+      submissionInProgress.current = false
       setBusy(false)
     }
   }
@@ -324,7 +354,7 @@ function ApplyPage() {
         ) : (
           <form className="space-y-6" onSubmit={submit}>
             <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Work &amp; Pay Vehicles</p>
                 <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
               </div>
@@ -345,11 +375,7 @@ function ApplyPage() {
                         onClick={() => chooseVehicle(vehicle)}
                       >
                         {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
-                        <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-amber-500/25 bg-slate-900">
-                          {vehicle.photo_url
-                            ? <img className="h-full w-full object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />
-                            : <CarFront className="text-amber-400" size={40} aria-hidden="true" />}
-                        </div>
+                        <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
                         <h2 className="mt-3 pr-5 text-sm font-bold leading-snug sm:text-base">{summary}</h2>
                         {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-2 text-[11px] leading-snug text-slate-300 sm:text-xs">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
                         <p className="mt-2 text-[11px] font-semibold leading-snug text-amber-300 sm:text-xs">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
@@ -493,12 +519,21 @@ function AdminPage() {
 
   useEffect(() => {
     if (!supabase) return undefined
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (sessionError) setError(sessionError.message)
-      setSession(data.session)
-    })
+    let active = true
+    supabase.auth.getSession()
+      .then(({ data, error: sessionError }) => {
+        if (!active) return
+        if (sessionError) setError(sessionError.message)
+        setSession(data.session)
+      })
+      .catch((sessionError) => {
+        if (active) setError(sessionError instanceof Error ? sessionError.message : 'Operations authentication could not be checked.')
+      })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => setSession(currentSession))
-    return () => subscription.unsubscribe()
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -506,20 +541,24 @@ function AdminPage() {
     let active = true
     async function load() {
       setError('')
-      const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-        supabase.from('drivers').select('*').order('created_at', { ascending: false }),
-        supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
-        supabase.from('drivers').select('*', { count: 'exact', head: true }),
-        supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
-        supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
-        supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available')
-      ])
-      if (!active) return
-      const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error
-      if (firstError) { setError(firstError.message); return }
-      setDrivers(driverResult.data || [])
-      setVehicles(vehicleResult.data || [])
-      setMetrics({ leads: leadsCount.count || 0, verified: verifiedCount.count || 0, placed: placedCount.count || 0, available: availableCount.count || 0 })
+      try {
+        const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
+          supabase.from('drivers').select('*').order('created_at', { ascending: false }),
+          supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('*', { count: 'exact', head: true }),
+          supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
+          supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
+          supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available')
+        ])
+        if (!active) return
+        const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error
+        if (firstError) { setError(firstError.message); return }
+        setDrivers(driverResult.data || [])
+        setVehicles(vehicleResult.data || [])
+        setMetrics({ leads: leadsCount.count || 0, verified: verifiedCount.count || 0, placed: placedCount.count || 0, available: availableCount.count || 0 })
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Operations data could not be loaded.')
+      }
     }
     load()
     return () => { active = false }
@@ -530,15 +569,24 @@ function AdminPage() {
     setError('')
     if (!supabase) { setError(supabaseSetupMessage); return }
     setBusy(true)
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    setBusy(false)
-    if (authError) setError(authError.message)
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      if (authError) setError(authError.message)
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Operations sign-in failed.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function signOut() {
     if (!supabase) return
-    const { error: signOutError } = await supabase.auth.signOut()
-    if (signOutError) setError(signOutError.message)
+    try {
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) setError(signOutError.message)
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : 'Operations sign-out failed.')
+    }
   }
 
   if (!session) return <Shell title="Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">IBIS Fleet Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
@@ -585,6 +633,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
   const [notes, setNotes] = useState({})
   const [working, setWorking] = useState('')
   const [error, setError] = useState('')
+  const bulkDeleteInProgress = useRef(false)
   const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
   const selectedVisibleDrivers = listed.filter((driver) => selectedIds.has(driver.id))
   const selectedCount = selectedVisibleDrivers.length
@@ -615,13 +664,25 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
 
   async function updateDriver(id, patch) {
     if (working) return false
+    if (!supabase) { setError(supabaseSetupMessage); return false }
     setWorking(id)
     setError('')
-    const { error: updateError } = await supabase.from('drivers').update(patch).eq('id', id)
-    setWorking('')
-    if (updateError) { setError(updateError.message); return false }
-    onRefresh()
-    return true
+    try {
+      const { error: updateError } = await supabase.from('drivers').update(patch).eq('id', id)
+      if (updateError) { setError(updateError.message); return false }
+      setSelectedIds((current) => {
+        const next = new Set(current)
+        next.delete(id)
+        return next
+      })
+      onRefresh()
+      return true
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'The driver application could not be updated.')
+      return false
+    } finally {
+      setWorking('')
+    }
   }
 
   async function declineIdMismatch(driver) {
@@ -638,34 +699,18 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
     setWorking(driver.id)
     setError('')
     let applicationDeleted = false
-    let photoRemoved = false
     try {
-      if (driver.ghana_card_photo) {
-        const { error: photoError } = await supabase.storage
-          .from(GHANA_CARD_BUCKET)
-          .remove([driver.ghana_card_photo])
-        if (photoError) {
-          setError(`The Ghana Card photo could not be removed, so the application was not deleted: ${photoError.message}`)
-          return
-        }
-        photoRemoved = true
-      }
-
       const { data: deletedRows, error: deleteError } = await supabase
         .from('drivers')
         .delete()
         .eq('id', driver.id)
         .select('id')
       if (deleteError) {
-        setError(photoRemoved
-          ? `The Ghana Card photo was removed, but the application could not be deleted: ${deleteError.message}`
-          : deleteError.message)
+        setError(deleteError.message)
         return
       }
       if (!deletedRows?.length) {
-        setError(photoRemoved
-          ? 'The Ghana Card photo was removed, but the driver application could not be deleted.'
-          : 'The driver application was not found or could not be deleted.')
+        setError('The driver application was not found or could not be deleted.')
         return
       }
 
@@ -677,13 +722,13 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         return next
       })
       onRefresh()
+      const photoCleanupError = await removeGhanaCardPhoto(driver.ghana_card_photo)
+      if (photoCleanupError) setError(`The application was deleted, but its Ghana Card photo could not be removed: ${photoCleanupError}`)
     } catch (deleteError) {
       const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
       setError(applicationDeleted
         ? `Application deleted, but the driver list could not be updated: ${message}`
-        : photoRemoved
-          ? `The Ghana Card photo was removed, but the application could not be deleted: ${message}`
-          : `The application could not be deleted: ${message}`)
+        : `The application could not be deleted: ${message}`)
     } finally {
       setWorking('')
     }
@@ -691,11 +736,12 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
 
   async function deleteSelected() {
     const selectedDrivers = selectedVisibleDrivers
-    if (!selectedDrivers.length) return
+    if (!selectedDrivers.length || bulkDeleteInProgress.current) return
     const count = selectedDrivers.length
     if (!window.confirm(`Permanently delete ${count} selected records? This cannot be undone.`)) return
     if (!supabase) { setError(supabaseSetupMessage); return }
 
+    bulkDeleteInProgress.current = true
     setWorking('bulk')
     setError('')
     try {
@@ -739,12 +785,16 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
       const message = deleteError instanceof Error ? deleteError.message : 'An unexpected error occurred.'
       setError(`The selected applications could not be deleted: ${message}`)
     } finally {
+      bulkDeleteInProgress.current = false
       setWorking('')
     }
   }
 
   return <div>
-    <div className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => changeFilter(status)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
+    <div className="mb-5">
+      <p className="mb-2 text-sm font-semibold text-slate-300">Filter by application status</p>
+      <div role="group" aria-label="Filter by application status" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => changeFilter(status)} aria-pressed={filter === status} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
+    </div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
     <BulkActionBar
       itemCount={listed.length}
@@ -762,8 +812,8 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
             <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
           </label>
-          <div>
-          <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
+          <div className="min-w-0">
+          <h3 className="break-words text-lg font-bold text-navy">{driver.full_name}</h3>
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
           {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
@@ -792,17 +842,15 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           >
             Save Notes
           </button>
-          {['Verified', 'Placed', 'Rejected'].map((status) => {
-            const statusClass = status === 'Verified'
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold shadow-md shadow-emerald-600/25'
-              : status === 'Placed'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md shadow-blue-600/25'
-                : 'border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-600 hover:text-white'
+          {['Placed', 'Rejected'].map((status) => {
+            const statusClass = status === 'Placed'
+              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md shadow-blue-600/25'
+              : 'border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-600 hover:text-white'
             return (
               <button
                 key={status}
                 className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-50 ${statusClass}`}
-                disabled={Boolean(working)}
+                disabled={Boolean(working) || (status === 'Placed' && driver.vetting_status !== 'Verified')}
                 onClick={() => updateDriver(driver.id, { vetting_status: status })}
               >
                 {status}
@@ -912,6 +960,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   const [currentPhotoUrl, setCurrentPhotoUrl] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
   const saveInProgress = useRef(false)
+  const deleteInProgress = useRef(false)
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
   const weekly = Number(form.dealer_net_weekly || 0) + Number(form.weekly_commission_ghs || 0)
   const daily = Math.round(weekly / 6)
@@ -951,11 +1000,12 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
 
   async function deleteSelectedVehicles() {
     const selectedVehicles = selectedVisibleVehicles
-    if (!selectedVehicles.length || deleting) return
+    if (!selectedVehicles.length || deleteInProgress.current) return
     const count = selectedVehicles.length
     if (!window.confirm(`Permanently delete ${count} selected records? This cannot be undone.`)) return
     if (!supabase) { setBulkError(supabaseSetupMessage); return }
 
+    deleteInProgress.current = true
     setDeleting(true)
     setBulkError('')
     setBulkWarning('')
@@ -1002,6 +1052,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
     } catch (deleteError) {
       setBulkError(deleteError instanceof Error ? deleteError.message : 'The selected vehicles could not be deleted.')
     } finally {
+      deleteInProgress.current = false
       setDeleting(false)
     }
   }
@@ -1122,14 +1173,14 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       let saved = Boolean(result.data?.length)
       let fallbackWarning = ''
       let usedLegacySchema = false
-      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'photo_url'])) {
-        const { initial_deposit, transmission, photo_url, ...legacyVehicleData } = vehicleData
+      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'status', 'photo_url'])) {
+        const { initial_deposit, transmission, status, photo_url, ...legacyVehicleData } = vehicleData
         result = await persistVehicle(legacyVehicleData)
         saveError = result.error
         saved = Boolean(result.data?.length)
         if (!saveError && saved) {
           usedLegacySchema = true
-          fallbackWarning = `Vehicle ${isEditing ? 'updated' : 'saved'}, but the inventory migration is still applying. Initial deposit, transmission, and photo details were not saved.`
+          fallbackWarning = `Vehicle ${isEditing ? 'updated' : 'saved'}, but the inventory migration is still applying. Initial deposit, transmission, status, and photo details were not saved.`
           if (photoPath) {
             const cleanupMessage = await removeVehiclePhoto(photoPath, 'The unused photo could not be removed')
             if (cleanupMessage) fallbackWarning += ` ${cleanupMessage}`
@@ -1206,7 +1257,10 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         </div>
       </form>
     </section>
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex flex-wrap gap-2"><select aria-label="Filter by lot location" className={`${inputClass} w-auto`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option>All</option>{locations.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter by vehicle status" className={`${inputClass} w-auto`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option>All</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></div></div>
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-300"><span>Lot location</span><select aria-label="Filter by lot location" className={`${inputClass} w-full min-w-0`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option value="All">All locations</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-300"><span>Vehicle status</span><select aria-label="Filter by vehicle status" className={`${inputClass} w-full min-w-0`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option value="All">All statuses</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
+    </div></div>
       {bulkError && <div className="mt-4"><Notice error>{bulkError}</Notice></div>}
       {bulkWarning && <div className="mt-4"><Notice>{bulkWarning}</Notice></div>}
       <div className="mt-4">
@@ -1284,12 +1338,23 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
     }
   }
 
-  return <article className="relative rounded-xl border border-slate-200 p-4">
-    <label className="absolute left-6 top-6 z-10 cursor-pointer rounded bg-slate-950/85 p-1.5 shadow" aria-label={`Select ${vehicle.car_model} ${vehicle.car_year}`}>
-      <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selected} onChange={(event) => onToggleSelected(vehicle.id, event.target.checked)} disabled={working || saving} />
-    </label>
-    {vehicle.photo_url && <img className="mb-3 h-40 w-full rounded-lg object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />}
-    <div className="flex justify-between gap-3"><div><h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3><p className="mt-1 text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p><p className="mt-1 text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p></div><span className="h-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span></div>
+  return <article className="rounded-xl border border-slate-200 p-4">
+    <div className="flex items-start gap-3">
+      <label className="mt-1 flex shrink-0 cursor-pointer items-center" aria-label={`Select ${vehicle.car_model} ${vehicle.car_year}`}>
+        <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selected} onChange={(event) => onToggleSelected(vehicle.id, event.target.checked)} disabled={working || saving} />
+      </label>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="break-words font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
+            <p className="mt-1 break-words text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p>
+            <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
+          </div>
+          <span className="h-fit shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span>
+        </div>
+      </div>
+    </div>
+    <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="mb-3 mt-4 h-40 w-full" />
     <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
     <div className="mt-4 flex flex-wrap gap-2">
       {vehicleStatuses.map((status) => <button key={status} type="button" aria-pressed={vehicle.status === status} className={vehicle.status === status ? buttonClass : secondaryButtonClass} onClick={() => setStatus(status)} disabled={working || saving}>{status}</button>)}
@@ -1314,18 +1379,6 @@ function ShowcaseLauncher({ navigate }) {
   return <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-navy">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-600">Set a 4-digit session PIN. Dealer showcase access and the return to Operations are both PIN protected.</p><div className="mt-5 max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5`} onClick={launch}><LockKeyhole size={18} />Lock & Launch Dealer Showcase</button></section>
 }
 
-function maskName(fullName = '') {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean)
-  if (parts.length < 2) return parts[0] || ''
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
-}
-
-function maskPhone(phone = '') {
-  const digits = String(phone).replace(/\D/g, '')
-  if (digits.length < 5) return '***'
-  return `${digits.slice(0, 3)} *** **${digits.slice(-2)}`
-}
-
 function DealerPage() {
   const navigate = useNavigate()
   const [unlocked, setUnlocked] = useState(sessionStorage.getItem('ibisDealerUnlocked') === 'true')
@@ -1341,12 +1394,19 @@ function DealerPage() {
     if (!unlocked || !supabase) return
     let active = true
     setLoading(true)
-    supabase.from('drivers').select('id, full_name, phone_number, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, vetting_status')
-      .eq('vetting_status', 'Verified').then(({ data, error: queryError }) => {
+    setError('')
+    supabase.from('dealer_verified_drivers')
+      .select('id, display_name, masked_phone, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready')
+      .then(({ data, error: queryError }) => {
         if (!active) return
         if (queryError) setError(queryError.message)
         else setDrivers(data || [])
-        setLoading(false)
+      })
+      .catch((queryError) => {
+        if (active) setError(queryError instanceof Error ? queryError.message : 'Verified driver profiles could not be loaded.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
       })
     return () => { active = false }
   }, [unlocked])
@@ -1375,7 +1435,7 @@ function DealerPage() {
         <section className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4"><div className="flex items-center gap-2 font-semibold text-green-900"><ShieldCheck size={19} />Verified drivers only</div></section>
         {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
         {loading ? <p className="py-12 text-center text-slate-500">Loading verified drivers…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-900/5">
-          <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound /></div><div><h2 className="text-lg font-bold text-navy">{maskName(driver.full_name)}</h2><p className="text-sm text-slate-600">{maskPhone(driver.phone_number)}</p></div></div><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">Verified</span></div>
+          <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound /></div><div className="min-w-0"><h2 className="break-words text-lg font-bold text-navy">{driver.display_name}</h2><p className="text-sm text-slate-600">{driver.masked_phone}</p></div></div><span className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">Verified</span></div>
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><Info label="Area of Residence" value={driver.area_of_residence} /><Info label="DVLA License Class" value={driver.license_class} /><Info label="Platform Rating" value={driver.app_rating} /><Info label="Years Experience" value={driver.years_experience} /><Info label="Preferred Remittance" value={driver.payment_preference} /><Info label="Deposit Readiness" value={driver.deposit_ready} /></dl>
           <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"><BadgeCheck size={14} />2 Credible Guarantors Verified</span><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{driver.deposit_ready}</span></div>
           <button className={`${buttonClass} mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
@@ -1422,10 +1482,10 @@ function AgreementModal({ driver, onClose }) {
 
   return <div className="fixed inset-0 z-40 overflow-y-auto bg-navy/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
     <div className="mx-auto my-2 max-w-2xl rounded-2xl bg-white shadow-2xl sm:my-8">
-      <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-white px-5 py-4"><div><h2 id="agreement-title" className="font-bold text-navy">Placement Agreement</h2><p className="text-sm text-slate-500">{maskName(driver.full_name)}</p></div><button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close agreement" onClick={onClose}><X /></button></div>
+      <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-white px-5 py-4"><div><h2 id="agreement-title" className="font-bold text-navy">Placement Agreement</h2><p className="text-sm text-slate-500">{driver.display_name}</p></div><button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close agreement" onClick={onClose}><X /></button></div>
       <div className="space-y-5 p-5">
         <div ref={card} className="space-y-5 bg-white p-1">
-          <div><h3 className="text-lg font-bold text-navy">IBIS Fleet Placement &amp; Management Agreement</h3><p className="mt-1 text-sm text-slate-600">Selected driver: {maskName(driver.full_name)} · {maskPhone(driver.phone_number)}</p></div>
+          <div><h3 className="text-lg font-bold text-navy">IBIS Fleet Placement &amp; Management Agreement</h3><p className="mt-1 text-sm text-slate-600">Selected driver: {driver.display_name} · {driver.masked_phone}</p></div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Dealer/Lot Name"><input className={inputClass} value={details.lot} onChange={update('lot')} /></Field>
             <Field label="Vehicle Model & Plate/Chassis"><input className={inputClass} value={details.vehicle} onChange={update('vehicle')} /></Field>
