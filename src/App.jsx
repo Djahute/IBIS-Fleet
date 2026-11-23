@@ -20,6 +20,7 @@ const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'D
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
+const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
@@ -144,7 +145,7 @@ function ApplyPage() {
     let active = true
     if (!supabase) {
       setVehiclesLoading(false)
-      setVehiclesError('Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.')
+      setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
       return () => { active = false }
     }
 
@@ -156,15 +157,16 @@ function ApplyPage() {
       .then(({ data, error: inventoryError }) => {
         if (!active) return
         if (inventoryError) {
-          setVehiclesError(`${inventoryError.message} You can still choose the general compact-vehicle option.`)
+          console.error('Could not load available public vehicle inventory:', inventoryError)
+          setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
           return
         }
         setVehicles(data || [])
       })
       .catch((inventoryError) => {
         if (active) {
-          const message = inventoryError instanceof Error ? inventoryError.message : 'The inventory request failed.'
-          setVehiclesError(`${message} You can still choose the general compact-vehicle option.`)
+          console.error('Could not load available public vehicle inventory:', inventoryError)
+          setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
         }
       })
       .finally(() => {
@@ -196,6 +198,12 @@ function ApplyPage() {
     event.preventDefault()
     setSubmitAttempted(true)
     setError('')
+    if (!ready) {
+      setError(rejected
+        ? 'IBIS Fleet currently recruits drivers with a valid Class B+ license, an active Bolt, Uber, or Yango account, and two credible guarantors.'
+        : 'Please answer both eligibility questions before submitting.')
+      return
+    }
     if (!ghanaCardPattern.test(form.ghana_card_number)) {
       setError('Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X')
       return
@@ -259,9 +267,6 @@ function ApplyPage() {
   return (
     <Shell title="Driver Recruitment">
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-        <div className="mb-7 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-slate-800 p-4 text-sm font-semibold leading-relaxed text-amber-100 shadow-lg shadow-black/30 sm:p-5 sm:text-base">
-          GHS 0 Application Fee • Never pay anyone online • Onboarding deposits are paid only at the dealership after vehicle inspection.
-        </div>
         {submitted ? (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
@@ -278,30 +283,71 @@ function ApplyPage() {
             </a>
           </section>
         ) : (
-          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
-            <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
-            <div className="p-5 sm:p-8">
-            <div className="mb-6">
-              <p className="text-sm font-bold uppercase tracking-wider text-amber-700">Driver screening</p>
-              <h2 className="mt-1 text-2xl font-bold text-navy">IBIS Fleet Driver Recruitment</h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">Please answer both eligibility questions before continuing.</p>
-            </div>
-            <div className="space-y-5">
-              <GateQuestion
-                label="Do you currently hold a valid DVLA Class B (or higher) commercial license AND an active Bolt, Uber, or Yango driver account?"
-                value={licenseGate} onChange={(value) => setLicenseGate(value)}
-              />
-              <GateQuestion
-                label="Can you provide 2 credible, employed or property-owning guarantors with valid Ghana Cards for verification?"
-                value={guarantorGate} onChange={(value) => setGuarantorGate(value)}
-              />
-            </div>
-            {rejected && <div className="mt-6"><Notice>IBIS Fleet currently recruits experienced commercial drivers with valid Class B+ licenses and two credible guarantors only.</Notice></div>}
-            {ready && (
-              <form className="mt-8 space-y-5 border-t border-slate-200 pt-7" onSubmit={submit}>
+          <form className="space-y-6" onSubmit={submit}>
+            <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Work &amp; Pay Vehicles</p>
+                <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
+              </div>
+              {vehiclesLoading && <p className="mt-4 text-sm text-slate-300" role="status">Loading available vehicles…</p>}
+              {vehiclesError && <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">{vehiclesError}</p>}
+              {!vehiclesLoading && vehicles.length > 0 && (
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  {vehicles.map((vehicle) => {
+                    const selected = String(vehicle.id) === selectedVehicleId
+                    const summary = vehicleSummary(vehicle)
+                    return (
+                      <button
+                        key={vehicle.id}
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={`Choose ${summary}`}
+                        className={`relative flex h-full w-full flex-col rounded-2xl border p-3.5 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700/80 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
+                        onClick={() => chooseVehicle(vehicle)}
+                      >
+                        {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
+                        <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-amber-500/25 bg-slate-900">
+                          {vehicle.photo_url
+                            ? <img className="h-full w-full object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />
+                            : <CarFront className="text-amber-400" size={40} aria-hidden="true" />}
+                        </div>
+                        <h2 className="mt-3 pr-5 text-sm font-bold leading-snug sm:text-base">{summary}</h2>
+                        {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-2 text-[11px] leading-snug text-slate-300 sm:text-xs">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
+                        <p className="mt-2 text-[11px] font-semibold leading-snug text-amber-300 sm:text-xs">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
+                        <p className="text-[11px] leading-snug text-slate-300 sm:text-xs">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
+                        <p className="mt-2 text-[11px] leading-snug text-slate-400 sm:text-xs">Contract: {vehicle.contract_duration_months} Months</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-pressed={!selectedVehicleId}
+                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${!selectedVehicleId ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
+                onClick={() => chooseVehicle(null)}
+              >
+                <span>
+                  <span className="block text-sm font-bold sm:text-base">Any Available Compact Vehicle</span>
+                  <span className="mt-1 block text-xs text-slate-300 sm:text-sm">Match me with the fastest available unit</span>
+                </span>
+                {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
+              </button>
+            </section>
+
+            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
+              <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+              <div className="p-5 sm:p-8">
+                <div className="mb-6">
+                  <p className="text-sm font-bold uppercase tracking-wider text-amber-700">Driver Recruitment</p>
+                  <h2 className="mt-1 text-2xl font-bold text-navy">Driver Details</h2>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">Complete your details and eligibility checks to apply.</p>
+                </div>
+                <div className="mb-6 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-slate-900/95 to-slate-800 p-4 text-sm font-semibold leading-relaxed text-amber-100">
+                  GHS 0 Application Fee • Never pay anyone online • Onboarding deposits are paid only at the dealership after vehicle inspection.
+                </div>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="name" /></Field>
-                  <Field label="Active WhatsApp Phone Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="tel" /></Field>
                   <Field label="Ghana Card Number" icon={IdCard}>
                     <input
                       className={`${inputClass} ${cardFormatError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : ''}`}
@@ -319,6 +365,9 @@ function ApplyPage() {
                     />
                     {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
                   </Field>
+                  <Field label="Phone / WhatsApp Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="tel" /></Field>
+                  <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
+                  <Field label="Bolt / Uber / Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
                   <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
                       <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
@@ -327,83 +376,42 @@ function ApplyPage() {
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
                   </Field>
-                  <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
                   <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
-                  <Field label="Current Bolt/Uber/Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
-                  <fieldset className="sm:col-span-2 lg:col-span-3">
-                    <legend className="flex items-center gap-2 text-sm font-semibold text-slateink"><CarFront aria-hidden="true" size={16} className="text-amberfleet" />Choose Your Preferred Work &amp; Pay Vehicle</legend>
-                    {vehiclesLoading && <p className="mt-3 text-sm text-slate-500" role="status">Loading available vehicles…</p>}
-                    {vehiclesError && <p className="mt-3 text-sm text-amber-800" role="status">{vehiclesError}</p>}
-                    {!vehiclesLoading && vehicles.length > 0 && (
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {vehicles.map((vehicle) => {
-                          const selected = String(vehicle.id) === selectedVehicleId
-                          const summary = vehicleSummary(vehicle)
-                          return (
-                            <button
-                              key={vehicle.id}
-                              type="button"
-                              aria-pressed={selected}
-                              aria-label={`Choose ${summary}`}
-                              className={`relative flex w-full gap-3 rounded-xl border p-3 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/15' : 'border-slate-700 bg-[#080E1E] hover:border-amber-500/60'}`}
-                              onClick={() => chooseVehicle(vehicle)}
-                            >
-                              {selected && <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
-                              <div className="flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-500/25 bg-slate-900">
-                                {vehicle.photo_url
-                                  ? <img className="h-full w-full object-cover" src={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} />
-                                  : <CarFront className="text-amber-400" size={38} aria-hidden="true" />}
-                              </div>
-                              <div className="min-w-0 flex-1 pr-5">
-                                <h3 className="font-bold leading-snug">{summary}</h3>
-                                {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-1 text-xs text-slate-300">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
-                                <p className="mt-1 text-xs font-semibold text-amber-300">GHS {money(vehicle.driver_weekly_rate)} / Week</p>
-                                <p className="text-xs text-slate-300">GHS {money(vehicle.driver_monthly_rate)} / Month</p>
-                                <p className="mt-1 text-xs text-slate-400">{vehicle.contract_duration_months} Months</p>
-                              </div>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      aria-pressed={!selectedVehicleId}
-                      className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${!selectedVehicleId ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/15' : 'border-slate-700 bg-[#080E1E] hover:border-amber-500/60'}`}
-                      onClick={() => chooseVehicle(null)}
-                    >
-                      <span>
-                        <span className="block font-bold">Any Available Compact Vehicle</span>
-                        <span className="mt-1 block text-sm text-slate-300">Match me with the fastest available unit</span>
-                      </span>
-                      {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
-                    </button>
-                  </fieldset>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
                 </div>
-                <fieldset>
+                <fieldset className="mt-5">
                   <legend className="text-sm font-semibold text-slateink">Preferred Remittance Schedule</legend>
                   <div className="mt-2 grid grid-cols-3 gap-3">{paymentChoices.map((item) => {
                     const PaymentIcon = item === 'Daily' ? Sun : item === 'Weekly' ? CalendarDays : Calendar
                     const selected = form.payment_preference === item
-                    return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-500/15 text-amber-100 shadow-lg shadow-amber-500/10' : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
+                    return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-lg shadow-amber-500/10' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}>
                       <input className="sr-only" type="radio" name="payment_preference" value={item} checked={selected} onChange={update('payment_preference')} required />
                       <PaymentIcon size={20} className={selected ? 'text-amber-700' : 'text-slate-400'} />
                       {item}
                     </label>
                   })}</div>
                 </fieldset>
-                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 text-sm leading-relaxed text-slateink transition focus-within:ring-4 focus-within:ring-amber-100">
+                <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 text-sm leading-relaxed text-slateink transition focus-within:ring-4 focus-within:ring-amber-100">
                   <input className="mt-1 h-4 w-4 shrink-0 accent-amber-700" type="checkbox" checked={nameConfirmed} onChange={(event) => setNameConfirmed(event.target.checked)} required />
-                  <span className="font-medium">I confirm the Full Name entered above matches my physical Ghana Card exactly. Applications with mismatched details will be declined.</span>
+                  <span className="font-medium">I confirm that the Full Name entered above matches my physical Ghana Card exactly. Applications with mismatched details will be declined.</span>
                 </label>
-                {error && <Notice error>{error}</Notice>}
-                <button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Application'}<ChevronRight size={18} /></button>
-              </form>
-            )}
-            </div>
-          </section>
+                <div className="mt-5 space-y-3">
+                  <GateQuestion
+                    label="Do you hold a valid DVLA Class B (or higher) commercial license and an active Bolt, Uber, or Yango driver account?"
+                    value={licenseGate} onChange={(value) => setLicenseGate(value)}
+                  />
+                  <GateQuestion
+                    label="Can you provide 2 credible, employed or property-owning guarantors with valid Ghana Cards for verification?"
+                    value={guarantorGate} onChange={(value) => setGuarantorGate(value)}
+                  />
+                </div>
+                {rejected && <div className="mt-4"><Notice>IBIS Fleet currently recruits experienced commercial drivers with a valid Class B+ license, an active driver account, and two credible guarantors.</Notice></div>}
+                {error && <div className="mt-4"><Notice error>{error}</Notice></div>}
+                <button className={`${buttonClass} mt-5 w-full sm:w-auto`} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Application'}<ChevronRight size={18} /></button>
+              </div>
+            </section>
+          </form>
         )}
         <footer className="mt-6 flex justify-center">
           <a
@@ -425,9 +433,9 @@ function GateQuestion({ label, value, onChange }) {
   return <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"><legend className="px-1 text-sm font-semibold leading-relaxed text-slateink">{label}</legend><div className="mt-3 grid grid-cols-2 gap-3">{['Yes', 'No'].map((answer) => {
     const selected = value === answer
     const Icon = answer === 'Yes' ? Check : X
-    return <label key={answer} className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-500/15 text-amber-100 shadow-lg shadow-amber-500/10' : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
+    return <label key={answer} className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-lg shadow-amber-500/10' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}>
       <input className="sr-only" type="radio" name={label} value={answer} checked={selected} onChange={() => onChange(answer)} />
-      <Icon size={17} className={selected ? 'text-amber-700' : 'text-slate-400'} />{answer}
+      <Icon size={17} className={selected ? 'text-amber-700' : 'text-slate-400'} aria-hidden="true" />{answer}
     </label>
   })}</div></fieldset>
 }
