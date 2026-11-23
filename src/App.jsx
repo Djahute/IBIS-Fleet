@@ -18,8 +18,16 @@ const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
+const IBIS_WHATSAPP_NUMBER = '233592867978'
+const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
+
+function normalizeGhanaPhoneNumber(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (digits.startsWith('0')) return `233${digits.slice(1)}`
+  return digits
+}
 
 function compressGhanaCardPhoto(file) {
   return new Promise((resolve, reject) => {
@@ -188,7 +196,14 @@ function ApplyPage() {
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
             <h2 className="text-2xl font-bold text-navy">Application received</h2>
             <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The IBIS Fleet team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
-            <a className={`${buttonClass} mt-6`} href={`https://wa.me/?text=${encodeURIComponent(`Hello IBIS Fleet Admin, I have submitted a driver application under ${form.full_name}. Please assist with verification.`)}`} target="_blank" rel="noreferrer">Message Admin on WhatsApp</a>
+            <a
+              className={`${buttonClass} mt-6`}
+              href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I just submitted my driver application (Name: ${form.full_name}, Area: ${form.area_of_residence}, Preferred Vehicle: ${form.preferred_car}). Ready for verification.`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Message Ibis Fleet Services on WhatsApp
+            </a>
           </section>
         ) : (
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
@@ -270,6 +285,17 @@ function ApplyPage() {
             </div>
           </section>
         )}
+        <footer className="mt-6 flex justify-center">
+          <a
+            className="inline-flex items-center justify-center rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 transition-colors hover:bg-green-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-300/50"
+            href={APPLY_SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="WhatsApp Support at 059 286 7978"
+          >
+            WhatsApp Support (059 286 7978)
+          </a>
+        </footer>
       </main>
     </Shell>
   )
@@ -570,7 +596,7 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           <div>
           <h3 className="text-lg font-bold text-navy">{driver.full_name}</h3>
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${String(driver.phone_number || '').replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
           </div>
         </div>
         <GhanaCardReview
