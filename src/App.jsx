@@ -772,17 +772,13 @@ function PortalProgressStep({ number, title, state, detail }) {
   </div>
 }
 
-function DriverPortalActions({ driver, dark = false }) {
+function DriverPortalActions({ driver }) {
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const phone = driver.phone_number || ''
   const whatsappUrl = phone
     ? `https://wa.me/${normalizeGhanaPhoneNumber(phone)}?text=${encodeURIComponent(`Hello ${driver.full_name}, your IBIS Fleet Driver Portal is ready. Sign in with phone number ${phone} and the 4-digit PIN you set when applying. If you did not set a PIN, use the last 4 digits of your Ghana Card. Open your portal: ${DRIVER_PORTAL_URL}. Regards, Ibis Fleet Services.`)}`
     : ''
-  const buttonStyle = dark
-    ? 'border-amber-400/40 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20'
-    : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-
   async function copyPortalLink() {
     setError('')
     try {
@@ -796,12 +792,12 @@ function DriverPortalActions({ driver, dark = false }) {
 
   return <div>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 ${buttonStyle}`} onClick={copyPortalLink}>
+      <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" onClick={copyPortalLink}>
         <Copy size={14} aria-hidden="true" />{copied ? 'Link Copied' : 'Copy Driver Portal Link'}
       </button>
       {whatsappUrl
-        ? <a className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/25" href={whatsappUrl} target="_blank" rel="noreferrer">Send Portal Link via WhatsApp</a>
-        : <button type="button" className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-500" disabled>Send Portal Link via WhatsApp</button>}
+        ? <a className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/25" href={whatsappUrl} target="_blank" rel="noreferrer">Send Portal Link via WhatsApp</a>
+        : <button type="button" className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-400" disabled>Send Portal Link via WhatsApp</button>}
     </div>
     {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
   </div>
@@ -823,7 +819,7 @@ function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
   const initialDeposit = linkedVehicle?.initial_deposit
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy/75 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby={`portal-preview-title-${driver.id}`}>
-    <section className="my-auto max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-amber-400/30 bg-[#080E1E] shadow-2xl">
+    <section className="my-auto max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0B1120] text-slate-100 shadow-2xl">
       <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-700 bg-[#080E1E]/95 p-4 backdrop-blur sm:p-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Admin Preview</p>
@@ -880,7 +876,7 @@ function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
             </div>
           ) : <p className="mt-2 text-sm text-slate-500">If a vehicle was linked to the application, its current public rates will appear here.</p>}
         </section>
-        <DriverPortalActions driver={driver} dark />
+        <DriverPortalActions driver={driver} />
       </div>
     </section>
   </div>
@@ -1025,13 +1021,27 @@ function AdminPage() {
 
 function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   const [filter, setFilter] = useState('All')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [sortBy, setSortBy] = useState('newest')
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [notes, setNotes] = useState({})
   const [working, setWorking] = useState('')
   const [error, setError] = useState('')
   const [previewDriver, setPreviewDriver] = useState(null)
   const bulkDeleteInProgress = useRef(false)
-  const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
+  const availableVehicles = vehicles.filter((vehicle) => vehicle.status === 'Available')
+  const search = searchTerm.trim().toLocaleLowerCase()
+  const filteredDrivers = (filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter))
+    .filter((driver) => !search || [driver.full_name, driver.phone_number, driver.area_of_residence, driver.ghana_card_number]
+      .some((value) => String(value || '').toLocaleLowerCase().includes(search)))
+  const listed = [...filteredDrivers].sort((first, second) => {
+    if (sortBy === 'rating') {
+      const firstRating = Number(first.app_rating)
+      const secondRating = Number(second.app_rating)
+      return (Number.isFinite(secondRating) ? secondRating : -Infinity) - (Number.isFinite(firstRating) ? firstRating : -Infinity)
+    }
+    return (Date.parse(second.created_at || '') || 0) - (Date.parse(first.created_at || '') || 0)
+  })
   const selectedVisibleDrivers = listed.filter((driver) => selectedIds.has(driver.id))
   const selectedCount = selectedVisibleDrivers.length
   const allVisibleSelected = listed.length > 0 && selectedCount === listed.length
@@ -1047,6 +1057,16 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
 
   function changeFilter(status) {
     setFilter(status)
+    setSelectedIds(new Set())
+  }
+
+  function changeSearch(value) {
+    setSearchTerm(value)
+    setSelectedIds(new Set())
+  }
+
+  function changeSort(value) {
+    setSortBy(value)
     setSelectedIds(new Set())
   }
 
@@ -1080,6 +1100,16 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
     } finally {
       setWorking('')
     }
+  }
+
+  function assignVehicle(driver, vehicleId) {
+    const assignedVehicle = availableVehicles.find((vehicle) => String(vehicle.id) === vehicleId)
+    return updateDriver(driver.id, {
+      selected_vehicle_id: vehicleId || null,
+      preferred_vehicle: assignedVehicle
+        ? vehicleSummary(assignedVehicle)
+        : driver.preferred_vehicle || driver.preferred_car || ANY_AVAILABLE_VEHICLE
+    })
   }
 
   async function declineIdMismatch(driver) {
@@ -1192,6 +1222,17 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       <p className="mb-2 text-sm font-semibold text-slate-300">Filter by application status</p>
       <div role="group" aria-label="Filter by application status" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#080E1E] p-1.5">{driverStatuses.map((status) => <button key={status} onClick={() => changeFilter(status)} aria-pressed={filter === status} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${filter === status ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{status}</button>)}</div>
     </div>
+    <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+      <Field label="Search Driver Pipeline">
+        <input className={inputClass} type="search" value={searchTerm} onChange={(event) => changeSearch(event.target.value)} placeholder="Search by name, phone, area, or Ghana Card..." />
+      </Field>
+      <Field label="Sort drivers">
+        <select className={inputClass} value={sortBy} onChange={(event) => changeSort(event.target.value)}>
+          <option value="newest">Newest First</option>
+          <option value="rating">Highest Rating</option>
+        </select>
+      </Field>
+    </div>
     {error && <div className="mb-4"><Notice error>{error}</Notice></div>}
     <BulkActionBar
       itemCount={listed.length}
@@ -1203,7 +1244,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       onDelete={deleteSelected}
       busy={Boolean(working)}
     />
-    {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
+    {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter and search.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
@@ -1225,6 +1266,16 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
+      <div className="mt-4 max-w-xl">
+        <Field label="Assigned Lot Vehicle">
+          <select className={inputClass} value={driver.selected_vehicle_id || ''} disabled={Boolean(working)} onChange={(event) => assignVehicle(driver, event.target.value)}>
+            <option value="">Unassigned / Preferred Only</option>
+            {availableVehicles.map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)}</option>)}
+            {vehicles.filter((vehicle) => vehicle.status !== 'Available' && String(vehicle.id) === String(driver.selected_vehicle_id)).map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)} — {vehicle.status || 'Unavailable'}</option>)}
+          </select>
+        </Field>
+        {working === driver.id && <p className="mt-1 text-xs font-medium text-amber-700">Saving vehicle assignment…</p>}
+      </div>
       <div className="mt-4 border-t border-slate-100 pt-4">
         <Field label="Admin Notes">
           <textarea
@@ -1320,8 +1371,8 @@ function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
       {error && <span role="alert" className="max-w-xs text-xs text-red-700">{error}</span>}
     </div>
     {open && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy/75 p-4" role="dialog" aria-modal="true" aria-labelledby={`ghana-card-title-${driver.id}`}>
-      <section className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-start justify-between border-b border-slate-100 p-5">
+      <section className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0B1120] text-slate-100 shadow-2xl">
+        <div className="flex items-start justify-between border-b border-slate-700 p-5">
           <div><h2 id={`ghana-card-title-${driver.id}`} className="text-lg font-bold text-navy">Ghana Card ID Verification</h2><p className="mt-1 text-sm text-slate-600">{driver.full_name} · {driver.ghana_card_number}</p></div>
           <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)} aria-label="Close Ghana Card photo"><X size={18} /></button>
         </div>
@@ -1848,7 +1899,7 @@ function DealerPage() {
         <div className="mt-8 flex justify-center"><button className={secondaryButtonClass} onClick={() => { setError(''); setReturnPrompt(true) }}><ArrowLeft size={16} />Return to Operations</button></div>
       </main>
       {selected && <AgreementModal driver={selected} onClose={() => setSelected(null)} />}
-      {returnPrompt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/70 p-4" role="dialog" aria-modal="true" aria-labelledby="return-title"><form className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onSubmit={returnToAdmin}><div className="flex items-start justify-between"><div><h2 id="return-title" className="text-lg font-bold text-navy">Operations PIN required</h2><p className="mt-1 text-sm text-slate-600">Enter the 4-digit PIN to return to Operations.</p></div><button type="button" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setReturnPrompt(false)} aria-label="Close"><X size={20} /></button></div><div className="mt-4"><Field label="4-Digit PIN"><input className={inputClass} type="password" inputMode="numeric" maxLength={4} value={returnPin} onChange={(event) => setReturnPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required autoFocus /></Field></div>{error && <div className="mt-3"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full`}>Confirm PIN</button></form></div>}
+      {returnPrompt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/70 p-4" role="dialog" aria-modal="true" aria-labelledby="return-title"><form className="w-full max-w-sm rounded-2xl border border-slate-700/80 bg-[#0B1120] p-6 text-slate-100 shadow-2xl" onSubmit={returnToAdmin}><div className="flex items-start justify-between"><div><h2 id="return-title" className="text-lg font-bold text-navy">Operations PIN required</h2><p className="mt-1 text-sm text-slate-600">Enter the 4-digit PIN to return to Operations.</p></div><button type="button" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setReturnPrompt(false)} aria-label="Close"><X size={20} /></button></div><div className="mt-4"><Field label="4-Digit PIN"><input className={inputClass} type="password" inputMode="numeric" maxLength={4} value={returnPin} onChange={(event) => setReturnPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required autoFocus /></Field></div>{error && <div className="mt-3"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full`}>Confirm PIN</button></form></div>}
     </Shell>
   )
 }
@@ -1886,8 +1937,8 @@ function AgreementModal({ driver, onClose }) {
   }
 
   return <div className="fixed inset-0 z-40 overflow-y-auto bg-navy/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
-    <div className="mx-auto my-2 max-w-2xl rounded-2xl bg-white shadow-2xl sm:my-8">
-      <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-white px-5 py-4"><div><h2 id="agreement-title" className="font-bold text-navy">Placement Agreement</h2><p className="text-sm text-slate-500">{driver.display_name}</p></div><button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close agreement" onClick={onClose}><X /></button></div>
+    <div className="mx-auto my-2 max-w-2xl rounded-2xl border border-slate-700/80 bg-[#0B1120] text-slate-100 shadow-2xl sm:my-8">
+      <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-700 bg-[#0B1120] px-5 py-4"><div><h2 id="agreement-title" className="font-bold text-navy">Placement Agreement</h2><p className="text-sm text-slate-500">{driver.display_name}</p></div><button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close agreement" onClick={onClose}><X /></button></div>
       <div className="space-y-5 p-5">
         <div ref={card} className="space-y-5 bg-white p-1">
           <div><h3 className="text-lg font-bold text-navy">IBIS Fleet Placement &amp; Management Agreement</h3><p className="mt-1 text-sm text-slate-600">Selected driver: {driver.display_name} · {driver.masked_phone}</p></div>
