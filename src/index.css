@@ -213,6 +213,35 @@ body {
   border-color: rgba(245, 158, 11, .4) !important;
   color: #fde68a !important;
 }
+#placement-receipt {
+  border-color: #fcd34d !important;
+  background-color: #fff !important;
+  color: #0f172a !important;
+  backdrop-filter: none !important;
+}
+#placement-receipt [class~="bg-slate-50"] {
+  background-color: #f8fafc !important;
+}
+#placement-receipt [class~="text-navy"],
+#placement-receipt [class~="text-slateink"],
+#placement-receipt [class~="text-slate-900"],
+#placement-receipt [class~="text-slate-800"] {
+  color: #0f172a !important;
+}
+#placement-receipt [class~="text-slate-700"] {
+  color: #334155 !important;
+}
+#placement-receipt [class~="text-slate-600"],
+#placement-receipt [class~="text-slate-500"] {
+  color: #475569 !important;
+}
+#placement-receipt [class~="border-slate-300"] {
+  border-color: #cbd5e1 !important;
+}
+#placement-receipt .signature-canvas {
+  border-color: #cbd5e1 !important;
+  background: #fff !important;
+}
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 select {
