@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
   ArrowLeft, BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
-  CircleCheck, Clock3, Download, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
+  CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
   ShieldCheck, Star, Sun, Trash2, UserRound, X
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
@@ -21,6 +21,7 @@ const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
+const DRIVER_PORTAL_URL = 'https://ibis-fleet.netlify.app/driver-portal'
 const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
@@ -771,6 +772,120 @@ function PortalProgressStep({ number, title, state, detail }) {
   </div>
 }
 
+function DriverPortalActions({ driver, dark = false }) {
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const phone = driver.phone_number || ''
+  const whatsappUrl = phone
+    ? `https://wa.me/${normalizeGhanaPhoneNumber(phone)}?text=${encodeURIComponent(`Hello ${driver.full_name}, your IBIS Fleet Driver Portal is ready. Sign in with phone number ${phone} and the 4-digit PIN you set when applying. If you did not set a PIN, use the last 4 digits of your Ghana Card. Open your portal: ${DRIVER_PORTAL_URL}. Regards, Ibis Fleet Services.`)}`
+    : ''
+  const buttonStyle = dark
+    ? 'border-amber-400/40 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20'
+    : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+
+  async function copyPortalLink() {
+    setError('')
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.')
+      await navigator.clipboard.writeText(DRIVER_PORTAL_URL)
+      setCopied(true)
+    } catch (copyError) {
+      setError(copyError instanceof Error ? copyError.message : 'The Driver Portal link could not be copied.')
+    }
+  }
+
+  return <div>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 ${buttonStyle}`} onClick={copyPortalLink}>
+        <Copy size={14} aria-hidden="true" />{copied ? 'Link Copied' : 'Copy Driver Portal Link'}
+      </button>
+      {whatsappUrl
+        ? <a className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/25" href={whatsappUrl} target="_blank" rel="noreferrer">Send Portal Link via WhatsApp</a>
+        : <button type="button" className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-500" disabled>Send Portal Link via WhatsApp</button>}
+    </div>
+    {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+  </div>
+}
+
+function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  const linkedVehicle = vehicles.find((vehicle) => String(vehicle.id) === String(driver.selected_vehicle_id))
+  const preferredVehicle = driver.preferred_vehicle || driver.preferred_car || (linkedVehicle ? vehicleSummary(linkedVehicle) : ANY_AVAILABLE_VEHICLE)
+  const status = driver.vetting_status || 'Pending'
+  const verified = ['Verified', 'Placed'].includes(status)
+  const rejected = status === 'Rejected'
+  const maskedCard = driver.ghana_card_number
+    ? `GHA-•••••••••-${String(driver.ghana_card_number).slice(-1)}`
+    : 'Ghana Card on file'
+  const weeklyRate = linkedVehicle?.driver_all_in_weekly
+  const monthlyRate = linkedVehicle?.driver_all_in_monthly
+  const contractDuration = linkedVehicle?.contract_duration_months
+  const initialDeposit = linkedVehicle?.initial_deposit
+
+  return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy/75 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby={`portal-preview-title-${driver.id}`}>
+    <section className="my-auto max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-amber-400/30 bg-[#080E1E] shadow-2xl">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-700 bg-[#080E1E]/95 p-4 backdrop-blur sm:p-5">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Admin Preview</p>
+          <h2 id={`portal-preview-title-${driver.id}`} className="mt-1 text-lg font-bold text-white">Driver Portal · {driver.full_name}</h2>
+        </div>
+        <button type="button" className={secondaryButtonClass} onClick={onClose} aria-label="Close Driver Portal preview"><X size={18} /></button>
+      </div>
+      <div className="space-y-4 p-4 sm:p-6">
+        <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="flex shrink-0 justify-center sm:justify-start">
+              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-[3px] border-amber-400 bg-slate-800 text-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.2)]">
+                {driver.profile_photo_url && !avatarFailed
+                  ? <img className="h-full w-full object-cover" src={driver.profile_photo_url} alt={`${driver.full_name} profile`} onError={() => setAvatarFailed(true)} />
+                  : <UserRound size={44} aria-hidden="true" />}
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Profile</p>
+              <h3 className="mt-1 break-words text-2xl font-bold">{driver.full_name}</h3>
+              <p className="mt-1 text-sm text-slate-300">{driver.area_of_residence || 'Area not provided'} · {driver.phone_number || 'Phone not provided'}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <span className="rounded-full border border-slate-600 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-slate-200">Ghana Card: {maskedCard}</span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200"><Star size={13} aria-hidden="true" />Bolt / Uber rating: {driver.app_rating ?? '—'}</span>
+              </div>
+              <div className="mt-4">
+                {verified
+                  ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />IBIS FLEET VERIFIED DRIVER</span>
+                  : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-amber-300/50 bg-amber-400/10 text-amber-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 text-white shadow-lg sm:p-6">
+          <h3 className="text-lg font-bold">Your Progress</h3>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <PortalProgressStep number="01" title="Application Received" state="complete" detail="Your application is in our system." />
+            <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} />
+            <PortalProgressStep number="03" title="Lot Assignment & Handover" state={status === 'Placed' ? 'complete' : status === 'Verified' ? 'active' : 'waiting'} detail={status === 'Placed' ? 'Your vehicle handover is recorded.' : status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
+          </div>
+          {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the IBIS Fleet desk if you need help or would like clarification.</div>}
+        </section>
+
+        <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
+          <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" aria-hidden="true" /><h3 className="text-lg font-bold">Selected Vehicle &amp; Terms</h3></div>
+          <p className="mt-3 font-semibold text-slate-800">{preferredVehicle}</p>
+          {linkedVehicle ? (
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
+              <div><p className="text-xs text-slate-500">All-In Weekly</p><p className="mt-1 font-bold text-navy">GHS {money(weeklyRate)}</p></div>
+              <div><p className="text-xs text-slate-500">All-In Monthly</p><p className="mt-1 font-bold text-navy">GHS {money(monthlyRate)}</p></div>
+              <div><p className="text-xs text-slate-500">Contract</p><p className="mt-1 font-bold text-navy">{contractDuration || '—'} Months</p></div>
+              {initialDeposit != null && <div><p className="text-xs text-slate-500">Initial Deposit</p><p className="mt-1 font-bold text-navy">GHS {money(initialDeposit)}</p></div>}
+            </div>
+          ) : <p className="mt-2 text-sm text-slate-500">If a vehicle was linked to the application, its current public rates will appear here.</p>}
+        </section>
+        <DriverPortalActions driver={driver} dark />
+      </div>
+    </section>
+  </div>
+}
+
 function GateQuestion({ label, value, onChange }) {
   return <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"><legend className="px-1 text-sm font-semibold leading-relaxed text-slateink">{label}</legend><div className="mt-3 grid grid-cols-2 gap-3">{['Yes', 'No'].map((answer) => {
     const selected = value === answer
@@ -820,7 +935,7 @@ function AdminPage() {
       setError('')
       try {
         const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, created_at').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
@@ -871,7 +986,10 @@ function AdminPage() {
   return (
     <Shell title="Operations">
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-5 flex justify-end"><button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button></div>
+        <div className="mb-5 flex flex-wrap justify-end gap-2">
+          <a className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" href="/driver-portal" target="_blank" rel="noreferrer">Driver Portal <ExternalLink size={14} aria-hidden="true" /></a>
+          <button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button>
+        </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
@@ -882,6 +1000,7 @@ function AdminPage() {
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
             {tab === tabs[0] && <DriverPipeline
               drivers={drivers}
+              vehicles={vehicles}
               onRefresh={() => setSession({ ...session })}
               onDelete={(ids) => {
                 const deletedIds = new Set(ids)
@@ -904,12 +1023,13 @@ function AdminPage() {
   )
 }
 
-function DriverPipeline({ drivers, onRefresh, onDelete }) {
+function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   const [filter, setFilter] = useState('All')
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [notes, setNotes] = useState({})
   const [working, setWorking] = useState('')
   const [error, setError] = useState('')
+  const [previewDriver, setPreviewDriver] = useState(null)
   const bulkDeleteInProgress = useRef(false)
   const listed = filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter)
   const selectedVisibleDrivers = listed.filter((driver) => selectedIds.has(driver.id))
@@ -1094,12 +1214,14 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
           {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+          <div className="mt-2"><DriverPortalActions driver={driver} /></div>
           </div>
         </div>
         <GhanaCardReview
           driver={driver}
           onDecline={() => declineIdMismatch(driver)}
           onVerify={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
+          onPreview={() => setPreviewDriver(driver)}
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
@@ -1140,10 +1262,11 @@ function DriverPipeline({ drivers, onRefresh, onDelete }) {
         </div>
       </div>
     </article>)}</div>}
+    {previewDriver && <DriverPortalPreviewModal driver={previewDriver} vehicles={vehicles} onClose={() => setPreviewDriver(null)} />}
   </div>
 }
 
-function GhanaCardReview({ driver, onDecline, onVerify }) {
+function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
   const [open, setOpen] = useState(false)
   const [signedUrl, setSignedUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1185,9 +1308,14 @@ function GhanaCardReview({ driver, onDecline, onVerify }) {
 
   return <>
     <div className="flex flex-col items-start gap-1 sm:items-end">
-      <button className={idReviewButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
-        <IdCard size={16} />{busy ? 'Loading ID…' : 'View Ghana Card ID'}
-      </button>
+      <div className="flex flex-wrap gap-2 sm:justify-end">
+        <button className={idReviewButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
+          <IdCard size={16} />{busy ? 'Loading ID…' : 'View Ghana Card ID'}
+        </button>
+        <button type="button" className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 shadow-sm transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" onClick={onPreview}>
+          <Eye size={16} />Preview Portal
+        </button>
+      </div>
       {!driver.ghana_card_photo && <span className="text-xs text-amber-800">ID photo not uploaded</span>}
       {error && <span role="alert" className="max-w-xs text-xs text-red-700">{error}</span>}
     </div>
