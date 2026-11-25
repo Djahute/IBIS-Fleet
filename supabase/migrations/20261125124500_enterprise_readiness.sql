@@ -393,7 +393,8 @@ BEGIN
   SET pin_hash = EXCLUDED.pin_hash,
       updated_at = EXCLUDED.updated_at;
 
-  DELETE FROM private.dealer_showcase_login_attempts;
+  DELETE FROM private.dealer_showcase_login_attempts
+  WHERE client_key IS NOT NULL;
   RETURN true;
 END;
 $$;

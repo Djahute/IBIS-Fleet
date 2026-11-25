@@ -221,7 +221,9 @@ function ApplyPage() {
   const [guarantorGate, setGuarantorGate] = useState('')
   const [form, setForm] = useState({
     full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
-    years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: ''
+    years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
+    guarantor_1_name: '', guarantor_1_phone: '', guarantor_1_relationship: '', guarantor_1_occupation: '',
+    guarantor_2_name: '', guarantor_2_phone: '', guarantor_2_relationship: '', guarantor_2_occupation: ''
   })
   const [vehicles, setVehicles] = useState([])
   const [selectedVehicleId, setSelectedVehicleId] = useState('')
@@ -275,7 +277,7 @@ function ApplyPage() {
 
     supabase
       .from('available_vehicles')
-      .select('id, car_model, car_year, transmission, initial_deposit, driver_daily_rate, driver_weekly_rate, driver_monthly_rate, contract_duration_months, status, photo_url')
+      .select('id, car_model, car_year, transmission, initial_deposit, driver_daily_rate, driver_weekly_rate, driver_monthly_rate, contract_duration_months, status, photo_url, insurance_tracker_terms')
       .eq('status', 'Available')
       .order('car_year', { ascending: false })
       .then(({ data, error: inventoryError }) => {
@@ -303,6 +305,23 @@ function ApplyPage() {
   function chooseVehicle(vehicle) {
     setSelectedVehicleId(vehicle ? String(vehicle.id) : '')
     setForm((current) => ({ ...current, preferred_car: vehicle ? vehicleSummary(vehicle) : ANY_AVAILABLE_VEHICLE }))
+  }
+
+  function changeGuarantorGate(value) {
+    setGuarantorGate(value)
+    if (value !== 'Yes') {
+      setForm((current) => ({
+        ...current,
+        guarantor_1_name: '',
+        guarantor_1_phone: '',
+        guarantor_1_relationship: '',
+        guarantor_1_occupation: '',
+        guarantor_2_name: '',
+        guarantor_2_phone: '',
+        guarantor_2_relationship: '',
+        guarantor_2_occupation: ''
+      }))
+    }
   }
 
   function chooseGhanaCardPhoto(event) {
@@ -511,6 +530,7 @@ function ApplyPage() {
                         <p className="mt-2 text-[11px] font-semibold leading-snug text-amber-300 sm:text-xs">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
                         <p className="text-[11px] leading-snug text-slate-300 sm:text-xs">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
                         <p className="mt-2 text-[11px] leading-snug text-slate-400 sm:text-xs">Contract: {vehicle.contract_duration_months} Months</p>
+                        {vehicle.insurance_tracker_terms && <p className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-[10px] leading-snug text-amber-100 sm:text-xs"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
                       </button>
                     )
                   })}
@@ -609,8 +629,35 @@ function ApplyPage() {
                   />
                   <GateQuestion
                     label="Can you provide 2 credible, employed or property-owning guarantors with valid Ghana Cards for verification?"
-                    value={guarantorGate} onChange={(value) => setGuarantorGate(value)}
+                    value={guarantorGate} onChange={changeGuarantorGate}
                   />
+                  {guarantorGate === 'Yes' && <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 sm:col-span-2 sm:p-5">
+                    <div className="mb-4">
+                      <h3 className="text-lg font-bold text-white">Two Credible Guarantors</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">Provide both guarantors' details for verification. Their contact details are only available to IBIS Fleet Operations.</p>
+                    </div>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      {[1, 2].map((number) => (
+                        <div key={number} className="rounded-xl border border-slate-700 bg-[#080E1E] p-3 sm:p-4">
+                          <h4 className="mb-3 text-sm font-bold text-amber-300">Guarantor {number}</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Full Name">
+                              <input className={inputClass} value={form[`guarantor_${number}_name`]} onChange={update(`guarantor_${number}_name`)} required autoComplete="off" />
+                            </Field>
+                            <Field label="Phone Number">
+                              <input className={inputClass} type="tel" value={form[`guarantor_${number}_phone`]} onChange={update(`guarantor_${number}_phone`)} required autoComplete="off" />
+                            </Field>
+                            <Field label="Relationship">
+                              <input className={inputClass} value={form[`guarantor_${number}_relationship`]} onChange={update(`guarantor_${number}_relationship`)} required placeholder="e.g. Relative, colleague" />
+                            </Field>
+                            <Field label="Occupation">
+                              <input className={inputClass} value={form[`guarantor_${number}_occupation`]} onChange={update(`guarantor_${number}_occupation`)} required placeholder="e.g. Teacher, trader" />
+                            </Field>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>}
                 </div>
                 {rejected && <div className="mt-4"><Notice>IBIS Fleet currently recruits experienced commercial drivers with a valid Class B+ license, an active driver account, and two credible guarantors.</Notice></div>}
                 {duplicateApplication?.exists && <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert">
@@ -1005,7 +1052,7 @@ function AdminPage() {
       setError('')
       try {
         const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, created_at').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
@@ -1189,7 +1236,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   function exportDrivers() {
     try {
       const rows = [
-        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Created At'],
+        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'Created At'],
         ...listed.map((driver) => [
           driver.id,
           driver.full_name,
@@ -1205,6 +1252,14 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           driver.selected_vehicle_id,
           driver.vetting_status,
           driver.admin_notes,
+          driver.guarantor_1_name,
+          driver.guarantor_1_phone,
+          driver.guarantor_1_relationship,
+          driver.guarantor_1_occupation,
+          driver.guarantor_2_name,
+          driver.guarantor_2_phone,
+          driver.guarantor_2_relationship,
+          driver.guarantor_2_occupation,
           driver.created_at
         ])
       ]
@@ -1385,6 +1440,32 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
         />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
+      <section className="mt-4 rounded-xl border border-amber-500/30 bg-slate-900/80 p-4">
+        <div className="mb-3">
+          <h4 className="font-bold text-navy">Guarantor Verification</h4>
+          <p className="mt-1 text-xs text-slate-500">Private contact details — visible to Operations only.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[1, 2].map((number) => {
+            const name = driver[`guarantor_${number}_name`]
+            const phone = driver[`guarantor_${number}_phone`]
+            const normalizedPhone = normalizeGhanaPhoneNumber(phone)
+            const relationship = driver[`guarantor_${number}_relationship`]
+            const occupation = driver[`guarantor_${number}_occupation`]
+            return <div key={number} className="rounded-lg border border-slate-700 bg-[#080E1E] p-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-amber-300">Guarantor {number}</p>
+              <p className="mt-2 break-words font-semibold text-white">{name || 'Not provided'}</p>
+              <p className="mt-1 text-xs text-slate-400">{relationship || 'Relationship not provided'}{occupation ? ` · ${occupation}` : ''}</p>
+              {phone
+                ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{phone}</a>
+                  <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
+                </div>
+                : <p className="mt-2 text-sm text-slate-500">Phone not provided</p>}
+            </div>
+          })}
+        </div>
+      </section>
       <div className="mt-4 max-w-xl">
         <Field label="Assigned Lot Vehicle">
           <select className={inputClass} value={driver.selected_vehicle_id || ''} disabled={Boolean(working)} onChange={(event) => assignVehicle(driver, event.target.value)}>
@@ -1516,7 +1597,8 @@ function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
 const newVehicle = {
   lot_name: '', lot_location: '', dealer_phone: '', car_model: '', car_year: '', plate_or_chassis: '',
   dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '',
-  weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available'
+  weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available',
+  insurance_tracker_terms: ''
 }
 
 function Inventory({ vehicles, onRefresh, onDelete }) {
@@ -1576,7 +1658,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   function exportVehicles() {
     try {
       const rows = [
-        ['Vehicle ID', 'Status', 'Lot Name', 'Lot Location', 'Dealer Phone', 'Car Model', 'Car Year', 'Plate / Chassis', 'Transmission', 'Dealer Cash Price (GHS)', 'Dealer Net Weekly (GHS)', 'Finder Fee (GHS)', 'Weekly Commission (GHS)', 'Initial Deposit (GHS)', 'Driver All-In Daily (GHS)', 'Driver All-In Weekly (GHS)', 'Driver All-In Monthly (GHS)', 'Contract Duration (Months)', 'Photo URL'],
+        ['Vehicle ID', 'Status', 'Lot Name', 'Lot Location', 'Dealer Phone', 'Car Model', 'Car Year', 'Plate / Chassis', 'Transmission', 'Dealer Cash Price (GHS)', 'Dealer Net Weekly (GHS)', 'Finder Fee (GHS)', 'Weekly Commission (GHS)', 'Initial Deposit (GHS)', 'Insurance & GPS Tracker Terms', 'Driver All-In Daily (GHS)', 'Driver All-In Weekly (GHS)', 'Driver All-In Monthly (GHS)', 'Contract Duration (Months)', 'Photo URL'],
         ...listed.map((vehicle) => [
           vehicle.id,
           vehicle.status,
@@ -1592,6 +1674,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
           vehicle.finders_fee_ghs,
           vehicle.weekly_commission_ghs,
           vehicle.initial_deposit,
+          vehicle.insurance_tracker_terms,
           vehicle.driver_all_in_daily,
           vehicle.driver_all_in_weekly,
           vehicle.driver_all_in_monthly,
@@ -1686,7 +1769,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       weekly_commission_ghs: String(vehicle.weekly_commission_ghs ?? ''),
       initial_deposit: String(vehicle.initial_deposit ?? ''),
       transmission: vehicle.transmission || 'Automatic',
-      status: vehicle.status || 'Available'
+      status: vehicle.status || 'Available',
+      insurance_tracker_terms: vehicle.insurance_tracker_terms || ''
     })
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
@@ -1769,6 +1853,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         finders_fee_ghs: Number(form.finders_fee_ghs),
         weekly_commission_ghs: Number(form.weekly_commission_ghs),
         initial_deposit: form.initial_deposit === '' ? null : Number(form.initial_deposit),
+        insurance_tracker_terms: form.insurance_tracker_terms.trim() || null,
         driver_all_in_weekly: weekly,
         driver_all_in_daily: daily,
         driver_all_in_monthly: monthly,
@@ -1780,14 +1865,14 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       let saved = Boolean(result.data?.length)
       let fallbackWarning = ''
       let usedLegacySchema = false
-      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'status', 'photo_url'])) {
-        const { initial_deposit, transmission, status, photo_url, ...legacyVehicleData } = vehicleData
+      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'status', 'photo_url', 'insurance_tracker_terms'])) {
+        const { initial_deposit, transmission, status, photo_url, insurance_tracker_terms, ...legacyVehicleData } = vehicleData
         result = await persistVehicle(legacyVehicleData)
         saveError = result.error
         saved = Boolean(result.data?.length)
         if (!saveError && saved) {
           usedLegacySchema = true
-          fallbackWarning = `Vehicle ${isEditing ? 'updated' : 'saved'}, but the inventory migration is still applying. Initial deposit, transmission, status, and photo details were not saved.`
+          fallbackWarning = `Vehicle ${isEditing ? 'updated' : 'saved'}, but the inventory migration is still applying. Initial deposit, transmission, status, photo, and insurance/GPS terms were not saved.`
           if (photoPath) {
             const cleanupMessage = await removeVehiclePhoto(photoPath, 'The unused photo could not be removed')
             if (cleanupMessage) fallbackWarning += ` ${cleanupMessage}`
@@ -1845,6 +1930,14 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         <Field label="Initial Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.initial_deposit} onChange={update('initial_deposit')} /></Field>
         <Field label="Transmission"><select className={inputClass} value={form.transmission} onChange={update('transmission')}><option>Automatic</option><option>Manual</option></select></Field>
         <Field label="Vehicle Status"><select className={inputClass} value={form.status} onChange={update('status')}>{vehicleFormStatuses.map((status) => <option key={status}>{status}</option>)}</select></Field>
+        <Field label="Insurance & GPS Tracker Terms">
+          <input className={inputClass} list="insurance-tracker-term-presets" value={form.insurance_tracker_terms} onChange={update('insurance_tracker_terms')} placeholder="Choose a preset or enter custom terms" />
+          <datalist id="insurance-tracker-term-presets">
+            <option value="Driver pays Insurance + GPS upfront" />
+            <option value="GPS included; Driver pays Insurance" />
+            <option value="All-in bundled in Deposit" />
+          </datalist>
+        </Field>
         <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
         <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
         <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
@@ -1957,6 +2050,7 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
             <h3 className="break-words font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p>
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
+            {vehicle.insurance_tracker_terms && <p className="mt-2 break-words text-xs font-medium text-amber-700">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
           </div>
           <span className="h-fit shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span>
         </div>
