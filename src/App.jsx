@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
-  ArrowLeft, BadgeCheck, Calendar, CalendarDays, CarFront, Check, ChevronRight,
-  Clock3, Download, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus,
+  ArrowLeft, BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
+  CircleCheck, Clock3, Download, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
   ShieldCheck, Star, Sun, Trash2, UserRound, X
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
@@ -19,12 +19,14 @@ const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
+const DRIVER_AVATAR_BUCKET = 'driver-avatars'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
 const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
+const ghanaCardLastFour = (cardNumber) => String(cardNumber || '').replace(/\D/g, '').slice(-4)
 
 function vehicleSummary(vehicle) {
   return `${vehicle.car_year} ${vehicle.car_model} — ${vehicle.transmission || 'Automatic'}`
@@ -53,12 +55,12 @@ function normalizeGhanaPhoneNumber(phone) {
   return digits
 }
 
-function compressImage(file) {
+function compressImage(file, maxDimension = 800) {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file)
     const image = new Image()
     image.onload = () => {
-      const scale = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight))
+      const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
       const width = Math.round(image.naturalWidth * scale)
       const height = Math.round(image.naturalHeight * scale)
       URL.revokeObjectURL(objectUrl)
@@ -92,7 +94,7 @@ async function removeGhanaCardPhoto(path) {
   }
 }
 
-function Shell({ title, children, back }) {
+function Shell({ title, children, back, portalLink = false }) {
   return (
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
@@ -106,6 +108,7 @@ function Shell({ title, children, back }) {
             <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
             <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
           </div>
+          {portalLink && <Link className="shrink-0 rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:text-sm" to="/driver-portal">Driver Portal</Link>}
         </div>
       </header>
       {children}
@@ -171,7 +174,7 @@ function ApplyPage() {
   const [guarantorGate, setGuarantorGate] = useState('')
   const [form, setForm] = useState({
     full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
-    years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: ''
+    years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: ''
   })
   const [vehicles, setVehicles] = useState([])
   const [selectedVehicleId, setSelectedVehicleId] = useState('')
@@ -179,6 +182,8 @@ function ApplyPage() {
   const [vehiclesError, setVehiclesError] = useState('')
   const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
+  const [profilePhoto, setProfilePhoto] = useState(null)
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [submissionWarning, setSubmissionWarning] = useState('')
   const [nameConfirmed, setNameConfirmed] = useState(false)
@@ -195,6 +200,7 @@ function ApplyPage() {
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
   const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === selectedVehicleId)
+  const portalPin = form.portal_pin || ghanaCardLastFour(form.ghana_card_number)
 
   useEffect(() => {
     if (!ghanaCardPhoto) { setPhotoPreview(''); return undefined }
@@ -202,6 +208,13 @@ function ApplyPage() {
     setPhotoPreview(previewUrl)
     return () => URL.revokeObjectURL(previewUrl)
   }, [ghanaCardPhoto])
+
+  useEffect(() => {
+    if (!profilePhoto) { setProfilePhotoPreview(''); return undefined }
+    const previewUrl = URL.createObjectURL(profilePhoto)
+    setProfilePhotoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [profilePhoto])
 
   useEffect(() => {
     let active = true
@@ -256,6 +269,18 @@ function ApplyPage() {
     setGhanaCardPhoto(file)
   }
 
+  function chooseProfilePhoto(event) {
+    const file = event.target.files?.[0]
+    if (!file) { setProfilePhoto(null); return }
+    if (!file.type.startsWith('image/')) {
+      event.target.value = ''
+      setProfilePhoto(null)
+      setError('Choose a valid image file for your profile photo.')
+      return
+    }
+    setProfilePhoto(file)
+  }
+
   async function submit(event) {
     event.preventDefault()
     if (submissionInProgress.current) return
@@ -269,6 +294,10 @@ function ApplyPage() {
     }
     if (!ghanaCardPattern.test(form.ghana_card_number)) {
       setError('Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X')
+      return
+    }
+    if (form.portal_pin && !/^\d{4}$/.test(form.portal_pin)) {
+      setError('Your Driver Portal PIN must be exactly four digits.')
       return
     }
     if (!nameConfirmed) { setError('Confirm that the entered name matches your physical Ghana Card.'); return }
@@ -295,6 +324,7 @@ function ApplyPage() {
         preferred_car: preferredVehicle,
         preferred_vehicle: preferredVehicle,
         selected_vehicle_id: selectedVehicle ? String(selectedVehicle.id) : null,
+        portal_pin: portalPin,
         ghana_card_number: form.ghana_card_number,
         ghana_card_photo: photoPath,
         years_experience: Number(form.years_experience),
@@ -316,9 +346,31 @@ function ApplyPage() {
         setError(`${insertError.message}${cleanupMessage ? ` The uploaded private image could not be removed: ${cleanupMessage}` : ''}`)
         return
       }
-      setSubmissionWarning(usedLegacySchema
-        ? 'Your application was submitted, but the selected-vehicle ID fields are still being applied. The vehicle choice was saved as your preferred vehicle name.'
-        : '')
+      const warnings = []
+      if (usedLegacySchema) warnings.push('Your application was submitted, but the selected-vehicle ID fields are still being applied. The vehicle choice was saved as your preferred vehicle name.')
+      if (profilePhoto) {
+        try {
+          const compressedPhoto = await compressImage(profilePhoto, 600)
+          const photoPath = `${crypto.randomUUID()}/${crypto.randomUUID()}.jpg`
+          const { error: uploadError } = await supabase.storage
+            .from(DRIVER_AVATAR_BUCKET)
+            .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+          if (uploadError) {
+            warnings.push(`Your application was submitted, but the profile photo could not be uploaded: ${uploadError.message}`)
+          } else {
+            const photoUrl = supabase.storage.from(DRIVER_AVATAR_BUCKET).getPublicUrl(photoPath).data.publicUrl
+            const { error: photoUpdateError } = await supabase.rpc('update_driver_profile_photo', {
+              p_phone: form.phone_number,
+              p_pin: portalPin,
+              p_photo_url: photoUrl
+            })
+            if (photoUpdateError) warnings.push(`Your application was submitted, but the profile photo could not be saved: ${photoUpdateError.message}`)
+          }
+        } catch (profilePhotoError) {
+          warnings.push(`Your application was submitted, but the profile photo could not be processed: ${profilePhotoError instanceof Error ? profilePhotoError.message : 'an unexpected error occurred.'}`)
+        }
+      }
+      setSubmissionWarning(warnings.join(' '))
       setSubmitted(true)
     } catch (submissionError) {
       let message = submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.'
@@ -334,7 +386,7 @@ function ApplyPage() {
   }
 
   return (
-    <Shell title="Driver Recruitment">
+    <Shell title="Driver Recruitment" portalLink>
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         {submitted ? (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
@@ -342,8 +394,17 @@ function ApplyPage() {
             <h2 className="text-2xl font-bold text-navy">Application received</h2>
             <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The IBIS Fleet team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
             {submissionWarning && <p className="mx-auto mt-3 max-w-md text-sm text-amber-800" role="status">{submissionWarning}</p>}
+            <div className="mx-auto mt-6 max-w-lg rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-left text-white shadow-xl shadow-amber-500/10">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Portal Login Credentials</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div><p className="text-xs text-slate-400">Phone Number</p><p className="mt-1 break-all font-semibold">{form.phone_number}</p></div>
+                <div><p className="text-xs text-slate-400">4-Digit PIN</p><p className="mt-1 font-mono text-lg font-bold tracking-widest">{portalPin}</p></div>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-300">Keep your PIN private. If you left it blank, use the last four digits of your Ghana Card number.</p>
+              <Link className={`${buttonClass} mt-4 w-full`} to="/driver-portal">Open My Driver Portal</Link>
+            </div>
             <a
-              className={`${buttonClass} mt-6`}
+              className={`${secondaryButtonClass} mt-4`}
               href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I just submitted my driver application (Name: ${form.full_name}, Area: ${form.area_of_residence}, Preferred Vehicle: ${form.preferred_car}). Ready for verification.`)}`}
               target="_blank"
               rel="noreferrer"
@@ -431,6 +492,10 @@ function ApplyPage() {
                     {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
                   </Field>
                   <Field label="Phone / WhatsApp Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="tel" /></Field>
+                  <Field label="Create 4-Digit Portal PIN" icon={LockKeyhole}>
+                    <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Optional" autoComplete="new-password" />
+                    <p className="mt-2 text-xs font-normal leading-relaxed text-slate-500">Optional. Leave blank to use the last four digits of your Ghana Card number.</p>
+                  </Field>
                   <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
                   <Field label="Bolt / Uber / Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
                   <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
@@ -440,6 +505,13 @@ function ApplyPage() {
                       {photoPreview && <img className="mt-3 max-h-48 w-auto rounded-xl border border-slate-200 object-contain shadow-sm" src={photoPreview} alt="Ghana Card front preview" />}
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
+                  </Field>
+                  <Field label="Driver Selfie / Profile Photo (Optional)" icon={Camera}>
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
+                      <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="user" onChange={chooseProfilePhoto} />
+                      <p className="mt-2 text-xs leading-relaxed text-slate-500">Optional profile photo, resized to a maximum of 600px and stored in your public driver avatar.</p>
+                      {profilePhotoPreview && <img className="mt-3 h-24 w-24 rounded-full border-2 border-amber-400 object-cover shadow-sm" src={profilePhotoPreview} alt="Driver profile photo preview" />}
+                    </div>
                   </Field>
                   <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
@@ -494,6 +566,211 @@ function ApplyPage() {
   )
 }
 
+function DriverPortalPage() {
+  const [phone, setPhone] = useState('')
+  const [pin, setPin] = useState('')
+  const [profile, setProfile] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+
+  async function logIn(event) {
+    event.preventDefault()
+    if (!/^\d{4}$/.test(pin)) { setError('Enter your four-digit Portal PIN.'); return }
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error: loginError } = await supabase.rpc('get_driver_portal_profile', {
+        p_phone: phone,
+        p_pin: pin
+      })
+      if (loginError) {
+        const isLockout = loginError.message.startsWith('Too many attempts.')
+        setError(isLockout
+          ? loginError.message
+          : loginError.code === '28000'
+            ? 'We could not find a driver profile for that phone number and PIN. Check your details and try again.'
+            : loginError.message)
+        return
+      }
+      if (!data) { setError('We could not find a driver profile for that phone number and PIN. Check your details and try again.'); return }
+      setAvatarFailed(false)
+      setProfile(data)
+    } catch (loginError) {
+      setError(loginError instanceof Error ? loginError.message : 'The Driver Portal could not be opened.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function uploadProfilePhoto(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setError('Choose a valid image file for your profile photo.'); return }
+    if (!supabase || !profile) { setError(supabaseSetupMessage || 'Log in before changing your profile photo.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const compressedPhoto = await compressImage(file, 600)
+      const photoPath = `${profile.id}/${crypto.randomUUID()}.jpg`
+      const { error: uploadError } = await supabase.storage
+        .from(DRIVER_AVATAR_BUCKET)
+        .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+      if (uploadError) { setError(`Your profile photo could not be uploaded: ${uploadError.message}`); return }
+      const photoUrl = supabase.storage.from(DRIVER_AVATAR_BUCKET).getPublicUrl(photoPath).data.publicUrl
+      const { error: updateError } = await supabase.rpc('update_driver_profile_photo', {
+        p_phone: phone,
+        p_pin: pin,
+        p_photo_url: photoUrl
+      })
+      if (updateError) { setError(`The photo uploaded, but could not be linked to your profile: ${updateError.message}`); return }
+      setAvatarFailed(false)
+      setProfile((current) => ({ ...current, profile_photo_url: photoUrl }))
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : 'The profile photo could not be saved.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refreshProfile() {
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error: refreshError } = await supabase.rpc('get_driver_portal_profile', {
+        p_phone: phone,
+        p_pin: pin
+      })
+      if (refreshError) { setError('Your profile could not be refreshed. Please log in again.'); return }
+      if (!data) { setError('Your profile could not be refreshed. Please log in again.'); return }
+      setProfile(data)
+      setAvatarFailed(false)
+    } catch (refreshError) {
+      setError(refreshError instanceof Error ? refreshError.message : 'Your profile could not be refreshed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function logOut() {
+    setProfile(null)
+    setPin('')
+    setError('')
+  }
+
+  if (!profile) {
+    return <Shell title="Driver Portal">
+      <main className="mx-auto max-w-md px-4 py-10 sm:py-16">
+        <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 shadow-2xl shadow-slate-950/30">
+          <div className="h-1 bg-gradient-to-r from-amber-700 via-amber-400 to-yellow-200" />
+          <div className="p-6 sm:p-8">
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/10 text-amber-300"><LockKeyhole /></div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">IBIS Fleet Services</p>
+            <h1 className="mt-2 text-2xl font-bold text-white">Driver Portal</h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your application and placement progress at any time.</p>
+            <form className="mt-6 space-y-4" onSubmit={logIn}>
+              <Field label="Phone Number" icon={Phone}><input className={inputClass} type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="059 286 7978" required /></Field>
+              <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>
+              <p className="text-xs leading-relaxed text-slate-400">Use the 4-digit PIN you set when applying, or the last 4 digits of your Ghana Card.</p>
+              {error && <Notice error>{error}</Notice>}
+              <button className={`${buttonClass} w-full`} type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open My Driver Portal'}<ChevronRight size={18} /></button>
+            </form>
+            <p className="mt-5 text-center text-sm text-slate-400">New to IBIS Fleet? <Link className="font-semibold text-amber-300 hover:underline" to="/apply">Apply here</Link></p>
+          </div>
+        </section>
+      </main>
+    </Shell>
+  }
+
+  const verified = ['Verified', 'Placed'].includes(profile.vetting_status)
+  const rejected = profile.vetting_status === 'Rejected'
+  const statusText = profile.vetting_status || 'Pending'
+  const whatsappUrl = `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I am ${profile.full_name}. My driver application status is ${statusText}. Please assist me with my application.`)}`
+  const maskedCard = profile.ghana_card ? `GHA-•••••••••-${String(profile.ghana_card).slice(-1)}` : 'Ghana Card on file'
+
+  return <Shell title="Driver Portal">
+    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-10">
+      <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-7">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+          <div className="flex shrink-0 flex-col items-center gap-3 sm:items-start">
+            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-[3px] border-amber-400 bg-slate-800 text-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.2)]">
+              {profile.profile_photo_url && !avatarFailed
+                ? <img className="h-full w-full object-cover" src={profile.profile_photo_url} alt={`${profile.full_name} profile`} onError={() => setAvatarFailed(true)} />
+                : <UserRound size={48} aria-hidden="true" />}
+            </div>
+            <label className={`${secondaryButtonClass} cursor-pointer px-3 py-2`}>
+              <Camera size={16} /><span>{busy ? 'Saving…' : 'Upload / Change Photo'}</span>
+              <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy} onChange={uploadProfilePhoto} />
+            </label>
+          </div>
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Profile</p>
+            <h1 className="mt-1 break-words text-2xl font-bold sm:text-3xl">{profile.full_name}</h1>
+            <p className="mt-1 text-sm text-slate-300">{profile.area || 'Area not provided'} · {profile.phone}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+              <span className="rounded-full border border-slate-600 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-slate-200">Ghana Card: {maskedCard}</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200"><Star size={13} />Bolt / Uber rating: {profile.bolt_uber_rating ?? '—'}</span>
+            </div>
+            <div className="mt-4">
+              {verified
+                ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />IBIS FLEET VERIFIED DRIVER</span>
+                : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-amber-300/50 bg-amber-400/10 text-amber-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
+            </div>
+          </div>
+          <button type="button" className={`${secondaryButtonClass} shrink-0 self-center sm:self-start`} onClick={logOut}><LogOut size={16} />Log Out</button>
+        </div>
+      </section>
+
+      {error && <Notice error>{error}</Notice>}
+
+      <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 text-white shadow-lg sm:p-6">
+        <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Your Progress</h2><button type="button" className={`${secondaryButtonClass} px-3 py-2`} onClick={refreshProfile} disabled={busy}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh Status'}</button></div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <PortalProgressStep number="01" title="Application Received" state="complete" detail="Your application is in our system." />
+          <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} />
+          <PortalProgressStep number="03" title="Lot Assignment & Handover" state={profile.vetting_status === 'Placed' ? 'complete' : profile.vetting_status === 'Verified' ? 'active' : 'waiting'} detail={profile.vetting_status === 'Placed' ? 'Your vehicle handover is recorded.' : profile.vetting_status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
+        </div>
+        {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the IBIS Fleet desk if you need help or would like clarification.</div>}
+      </section>
+
+      <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
+        <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" /><h2 className="text-lg font-bold">Selected Vehicle &amp; Terms</h2></div>
+        <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
+        {profile.vehicle_terms ? (
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
+            <div><p className="text-xs text-slate-500">All-In Weekly</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.weekly_rate)}</p></div>
+            <div><p className="text-xs text-slate-500">All-In Monthly</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.monthly_rate)}</p></div>
+            <div><p className="text-xs text-slate-500">Contract</p><p className="mt-1 font-bold text-navy">{profile.vehicle_terms.contract_duration_months} Months</p></div>
+            {profile.vehicle_terms.initial_deposit != null && <div><p className="text-xs text-slate-500">Initial Deposit</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.initial_deposit)}</p></div>}
+          </div>
+        ) : <p className="mt-2 text-sm text-slate-500">If a vehicle was linked to your application, its current public rates will appear here.</p>}
+      </section>
+
+      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-700 bg-[#080E1E] p-4 sm:flex-row sm:items-center sm:p-5">
+        <div><h2 className="font-bold text-white">Need help with your application?</h2><p className="mt-1 text-sm text-slate-400">Message the IBIS Fleet support desk directly.</p></div>
+        <a className="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-green-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/40" href={whatsappUrl} target="_blank" rel="noreferrer">Message Ibis Fleet Desk on WhatsApp (059 286 7978)</a>
+      </section>
+    </main>
+  </Shell>
+}
+
+function PortalProgressStep({ number, title, state, detail }) {
+  const colors = {
+    complete: 'border-emerald-400/50 bg-emerald-400/10 text-emerald-200',
+    active: 'border-amber-400/60 bg-amber-400/10 text-amber-100',
+    rejected: 'border-rose-400/50 bg-rose-400/10 text-rose-200',
+    waiting: 'border-slate-700 bg-slate-900/60 text-slate-400'
+  }
+  const marker = state === 'complete' ? <Check size={16} /> : state === 'rejected' ? <X size={16} /> : number
+  return <div className={`rounded-xl border p-4 ${colors[state]}`}>
+    <div className="flex items-center gap-2"><span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-black/20 text-xs font-bold">{marker}</span><h3 className="text-sm font-bold">{title}</h3></div>
+    <p className="mt-2 text-xs leading-relaxed opacity-80">{detail}</p>
+  </div>
+}
+
 function GateQuestion({ label, value, onChange }) {
   return <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"><legend className="px-1 text-sm font-semibold leading-relaxed text-slateink">{label}</legend><div className="mt-3 grid grid-cols-2 gap-3">{['Yes', 'No'].map((answer) => {
     const selected = value === answer
@@ -543,11 +820,11 @@ function AdminPage() {
       setError('')
       try {
         const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('*').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
-          supabase.from('drivers').select('*', { count: 'exact', head: true }),
-          supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
-          supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
+          supabase.from('drivers').select('id', { count: 'exact', head: true }),
+          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
+          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
           supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available')
         ])
         if (!active) return
@@ -1503,7 +1780,7 @@ function AgreementModal({ driver, onClose }) {
 }
 
 function App() {
-  return <Routes><Route path="/" element={<Navigate to="/apply" replace />} /><Route path="/apply" element={<ApplyPage />} /><Route path="/admin" element={<AdminPage />} /><Route path="/dealer-view" element={<DealerPage />} /><Route path="*" element={<Navigate to="/apply" replace />} /></Routes>
+  return <Routes><Route path="/" element={<Navigate to="/apply" replace />} /><Route path="/apply" element={<ApplyPage />} /><Route path="/driver-portal" element={<DriverPortalPage />} /><Route path="/admin" element={<AdminPage />} /><Route path="/dealer-view" element={<DealerPage />} /><Route path="*" element={<Navigate to="/apply" replace />} /></Routes>
 }
 
 export default App
