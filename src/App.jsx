@@ -28,6 +28,51 @@ const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
 const ghanaCardLastFour = (cardNumber) => String(cardNumber || '').replace(/\D/g, '').slice(-4)
+const TRAFFITECH_CAMERA_FALLBACKS = [
+  { id: 'fallback-densu-weija', location_name: 'Densu River Bridge Weija Junction', corridor: 'Weija / N1', latitude: 5.5542, longitude: -0.3358, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-mallam-n1', location_name: 'Mallam Junction N1', corridor: 'Mallam / N1', latitude: 5.5736, longitude: -0.2839, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-kasoa-tollbooth', location_name: 'Kasoa Tollbooth/Highway', corridor: 'Kasoa Highway', latitude: 5.5345, longitude: -0.4168, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-apenkwa-n1', location_name: 'Apenkwa Interchange N1', corridor: 'Apenkwa / N1', latitude: 5.6052, longitude: -0.2367, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-achimota-n1', location_name: 'Achimota Overhead N1', corridor: 'Achimota / N1', latitude: 5.6194, longitude: -0.2278, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-fiesta-dzorwulu', location_name: 'Fiesta Royal / Dzorwulu N1', corridor: 'Dzorwulu / N1', latitude: 5.6115, longitude: -0.2055, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-liberation-airport', location_name: 'Liberation Road Airport', corridor: 'Airport / Liberation Road', latitude: 5.6037, longitude: -0.1745, speed_limit_kmh: 50, verified: true },
+  { id: 'fallback-ring-road-central', location_name: 'Ring Road Central', corridor: 'Ring Road Central', latitude: 5.5689, longitude: -0.2064, speed_limit_kmh: 50, verified: true }
+]
+
+function haversineDistanceMeters(firstLatitude, firstLongitude, secondLatitude, secondLongitude) {
+  const radians = (degrees) => degrees * Math.PI / 180
+  const latitudeDelta = radians(secondLatitude - firstLatitude)
+  const longitudeDelta = radians(secondLongitude - firstLongitude)
+  const arc = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(firstLatitude)) * Math.cos(radians(secondLatitude)) * Math.sin(longitudeDelta / 2) ** 2
+  return 6371000 * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc))
+}
+
+function mergeTraffitechCameras(remoteCameras) {
+  const camerasByLocation = new Map(
+    TRAFFITECH_CAMERA_FALLBACKS.map((camera) => [camera.location_name.trim().toLocaleLowerCase(), camera])
+  )
+  remoteCameras.forEach((camera) => camerasByLocation.set(camera.location_name.trim().toLocaleLowerCase(), camera))
+  return [...camerasByLocation.values()]
+}
+
+function playCameraProximityChime(audioContext) {
+  if (!audioContext || audioContext.state !== 'running') return false
+  const now = audioContext.currentTime
+  const oscillator = audioContext.createOscillator()
+  const gain = audioContext.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.setValueAtTime(880, now)
+  oscillator.frequency.setValueAtTime(660, now + 0.13)
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.16, now + 0.025)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+  oscillator.connect(gain)
+  gain.connect(audioContext.destination)
+  oscillator.start(now)
+  oscillator.stop(now + 0.35)
+  return true
+}
 
 function vehicleSummary(vehicle) {
   return `${vehicle.car_year} ${vehicle.car_model} — ${vehicle.transmission || 'Automatic'}`
@@ -695,11 +740,205 @@ function DriverPortalPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
+  const [gps, setGps] = useState(null)
+  const [gpsError, setGpsError] = useState('')
+  const [cameras, setCameras] = useState(TRAFFITECH_CAMERA_FALLBACKS)
+  const [radarMessage, setRadarMessage] = useState('')
+  const [radarError, setRadarError] = useState('')
+  const [cameraName, setCameraName] = useState('')
+  const [speedZone, setSpeedZone] = useState('town')
+  const [reportingCamera, setReportingCamera] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [soundError, setSoundError] = useState('')
+  const [sosConfirmation, setSosConfirmation] = useState(false)
+  const [sosBusy, setSosBusy] = useState(false)
+  const [sosError, setSosError] = useState('')
+  const [sosResult, setSosResult] = useState(null)
+  const audioContextRef = useRef(null)
+  const alertedCameraIds = useRef(new Set())
+
+  useEffect(() => {
+    if (!profile?.id || !supabase) return undefined
+    let active = true
+    async function loadCameras() {
+      const { data, error: cameraError } = await supabase
+        .from('traffitech_cameras')
+        .select('id, location_name, corridor, latitude, longitude, speed_limit_kmh, verified')
+        .eq('verified', true)
+      if (!active) return
+      if (cameraError) {
+        setRadarMessage('Live camera data is unavailable; using the local camera list.')
+        return
+      }
+      setCameras(mergeTraffitechCameras(data || []))
+      setRadarMessage('')
+    }
+    loadCameras()
+    return () => { active = false }
+  }, [profile?.id])
+
+  useEffect(() => {
+    if (!profile?.id) return undefined
+    if (!navigator.geolocation) {
+      setGpsError('Location services are unavailable in this browser.')
+      return undefined
+    }
+    setGpsError('')
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        setGps({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy,
+          speedKmh: coords.speed == null ? null : Math.max(0, Math.round(coords.speed * 3.6))
+        })
+        setGpsError('')
+      },
+      (locationError) => {
+        const messages = {
+          1: 'Location permission is needed for the live camera radar and SOS location.',
+          2: 'Your current location could not be determined. Check device location settings.',
+          3: 'GPS is taking too long to respond. Keep this page open and try again.'
+        }
+        setGpsError(messages[locationError.code] || 'Live location is currently unavailable.')
+      },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [profile?.id])
+
+  useEffect(() => {
+    if (!gps) return
+    const cameraIds = new Set(cameras.map((camera) => String(camera.id)))
+    alertedCameraIds.current.forEach((id) => {
+      if (!cameraIds.has(id)) alertedCameraIds.current.delete(id)
+    })
+    cameras.forEach((camera) => {
+      const distance = haversineDistanceMeters(gps.latitude, gps.longitude, Number(camera.latitude), Number(camera.longitude))
+      const id = String(camera.id)
+      if (distance > 450) alertedCameraIds.current.delete(id)
+      if (distance <= 400 && !alertedCameraIds.current.has(id) && soundEnabled) {
+        const played = playCameraProximityChime(audioContextRef.current)
+        if (played) alertedCameraIds.current.add(id)
+      }
+    })
+  }, [gps, cameras, soundEnabled])
+
+  useEffect(() => () => {
+    const audioContext = audioContextRef.current
+    if (audioContext && audioContext.state !== 'closed') audioContext.close()
+  }, [])
+
+  function enableProximitySound() {
+    if (!window.AudioContext) {
+      setSoundError('This browser does not support Web Audio proximity alerts.')
+      return
+    }
+    try {
+      if (!audioContextRef.current) audioContextRef.current = new window.AudioContext()
+      audioContextRef.current.resume()
+        .then(() => {
+          setSoundEnabled(true)
+          setSoundError('')
+        })
+        .catch((audioError) => setSoundError(audioError instanceof Error ? audioError.message : 'Proximity sound could not be enabled.'))
+    } catch (audioError) {
+      setSoundError(audioError instanceof Error ? audioError.message : 'Proximity sound could not be enabled.')
+    }
+  }
+
+  async function reportCamera() {
+    setRadarError('')
+    setRadarMessage('')
+    if (!supabase) { setRadarError(supabaseSetupMessage); return }
+    if (!gps) { setRadarError('Wait for a live GPS location before pinning a camera.'); return }
+    if (!['Verified', 'Placed'].includes(profile?.vetting_status)) {
+      setRadarError('Camera reports are available to verified and placed drivers.')
+      return
+    }
+    if (gps.speedKmh != null && gps.speedKmh > 5) {
+      setRadarError('For your safety, pull over before submitting a camera location.')
+      return
+    }
+    if (!cameraName.trim()) { setRadarError('Enter a short location name for this camera.'); return }
+    setReportingCamera(true)
+    try {
+      const { data, error: reportError } = await supabase.rpc('report_traffitech_camera', {
+        p_phone: phone,
+        p_pin: pin,
+        p_location_name: cameraName.trim(),
+        p_latitude: gps.latitude,
+        p_longitude: gps.longitude,
+        p_speed_limit_kmh: speedZone === 'town' ? 50 : 90
+      })
+      if (reportError) throw reportError
+      if (!data?.camera) throw new Error('The camera report was accepted without a camera record.')
+      setCameras((current) => mergeTraffitechCameras([...current, data.camera]))
+      setCameraName('')
+      setRadarMessage('Camera location reported and added to the shared radar.')
+    } catch (reportError) {
+      setRadarError(reportError instanceof Error ? reportError.message : 'The camera location could not be submitted.')
+    } finally {
+      setReportingCamera(false)
+    }
+  }
+
+  async function triggerSos() {
+    setSosBusy(true)
+    setSosError('')
+    if (!supabase) {
+      setSosError(supabaseSetupMessage)
+      setSosBusy(false)
+      return
+    }
+    try {
+      const location = await new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('Location services are unavailable. Call emergency services directly.'))
+          return
+        }
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 15000
+        })
+      })
+      const { coords } = location
+      const { data, error: alertError } = await supabase.rpc('trigger_driver_sos', {
+        p_phone: phone,
+        p_pin: pin,
+        p_latitude: coords.latitude,
+        p_longitude: coords.longitude,
+        p_accuracy: coords.accuracy
+      })
+      if (alertError) throw alertError
+      if (!data?.google_maps_url) throw new Error('The SOS was sent, but its live map location was not returned.')
+      setGps({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        speedKmh: coords.speed == null ? null : Math.max(0, Math.round(coords.speed * 3.6))
+      })
+      setGpsError('')
+      setSosResult(data)
+      setSosConfirmation(false)
+    } catch (alertError) {
+      const isLocationError = alertError && typeof alertError === 'object'
+        && 'code' in alertError && [1, 2, 3].includes(alertError.code)
+      const message = isLocationError
+        ? 'Your live location could not be retrieved. Use the Police 191 or Emergency 112 buttons while you check location permission.'
+        : alertError instanceof Error ? alertError.message : 'The Emergency SOS could not be sent.'
+      setSosError(message)
+    } finally {
+      setSosBusy(false)
+    }
+  }
 
   async function logIn(event) {
     event.preventDefault()
     if (!/^\d{4}$/.test(pin)) { setError('Enter your four-digit Portal PIN.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
+    enableProximitySound()
     setBusy(true)
     setError('')
     try {
@@ -781,6 +1020,10 @@ function DriverPortalPage() {
     setProfile(null)
     setPin('')
     setError('')
+    setGps(null)
+    setSosResult(null)
+    setSosConfirmation(false)
+    alertedCameraIds.current.clear()
   }
 
   if (!profile) {
@@ -812,6 +1055,26 @@ function DriverPortalPage() {
   const statusText = profile.vetting_status || 'Pending'
   const whatsappUrl = `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I am ${profile.full_name}. My driver application status is ${statusText}. Please assist me with my application.`)}`
   const maskedCard = profile.ghana_card ? `GHA-•••••••••-${String(profile.ghana_card).slice(-1)}` : 'Ghana Card on file'
+  const cameraDistances = gps
+    ? cameras.map((camera) => ({
+      ...camera,
+      distanceMeters: haversineDistanceMeters(gps.latitude, gps.longitude, Number(camera.latitude), Number(camera.longitude))
+    })).sort((first, second) => first.distanceMeters - second.distanceMeters)
+    : []
+  const nearestCamera = cameraDistances.find((camera) => camera.distanceMeters <= 400)
+  const currentSpeedLimit = speedZone === 'town' ? 50 : 90
+  const canPinCamera = ['Verified', 'Placed'].includes(profile.vetting_status)
+    && gps
+    && !(gps.speedKmh != null && gps.speedKmh > 5)
+  const sosMapUrl = sosResult?.google_maps_url || ''
+  const sosMessage = `EMERGENCY SOS: ${profile.full_name} needs assistance. Current status: ${statusText}. Live location: ${sosMapUrl}`
+  const sosWhatsappUrl = sosResult
+    ? `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(sosMessage)}`
+    : ''
+  const dealerPhone = sosResult?.dealer_phone || ''
+  const dealerSosUrl = dealerPhone && isValidGhanaPhoneNumber(dealerPhone)
+    ? `https://wa.me/${normalizeGhanaPhoneNumber(dealerPhone)}?text=${encodeURIComponent(sosMessage)}`
+    : ''
 
   return <Shell title="Driver Portal">
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-10">
@@ -856,6 +1119,112 @@ function DriverPortalPage() {
           <PortalProgressStep number="03" title="Lot Assignment & Handover" state={profile.vetting_status === 'Placed' ? 'complete' : profile.vetting_status === 'Verified' ? 'active' : 'waiting'} detail={profile.vetting_status === 'Placed' ? 'Your vehicle handover is recorded.' : profile.vetting_status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
         </div>
         {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the IBIS Fleet desk if you need help or would like clarification.</div>}
+      </section>
+
+      <section className="rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-2.5 text-cyan-200"><ShieldCheck size={22} aria-hidden="true" /></div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">TraffiTech-GH Driver Shield</p>
+              <h2 className="mt-1 text-lg font-bold">400-Meter GPS Camera Radar</h2>
+              <p className="mt-1 text-sm leading-relaxed text-slate-300">Live proximity alerts use your device GPS. Always follow posted signs and road rules.</p>
+            </div>
+          </div>
+          <button type="button" onClick={enableProximitySound} className="inline-flex shrink-0 items-center justify-center rounded-lg border border-cyan-300/40 bg-cyan-400/10 px-3 py-2 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-300/30">
+            {soundEnabled ? 'Proximity Chime Enabled' : 'Enable Proximity Chime'}
+          </button>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-700 bg-[#080E1E] p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Live Speedometer</p>
+            <p className="mt-1 text-4xl font-black tabular-nums text-white">{gps?.speedKmh == null ? '—' : gps.speedKmh}<span className="ml-2 text-base font-semibold text-slate-400">km/h</span></p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {[
+                { id: 'town', label: 'Town · 50 km/h' },
+                { id: 'highway', label: 'Highway · 90 km/h' }
+              ].map((zone) => <button key={zone.id} type="button" aria-pressed={speedZone === zone.id} onClick={() => setSpeedZone(zone.id)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/25 ${speedZone === zone.id ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{zone.label}</button>)}
+            </div>
+            <p className="mt-2 text-xs text-slate-400">Selected advisory limit: {currentSpeedLimit} km/h · {gps?.accuracy != null ? `GPS accuracy ±${Math.round(gps.accuracy)}m` : 'Waiting for GPS fix'}</p>
+          </div>
+          <div className="flex flex-col justify-center rounded-xl border border-slate-700 bg-[#080E1E] p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Camera Network</p>
+            <p className="mt-2 text-2xl font-bold text-white">{cameras.length}<span className="ml-2 text-sm font-medium text-slate-400">known checkpoints</span></p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">{gps ? `Your GPS position is live at ${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}.` : 'Allow location access to activate the live radar.'}</p>
+          </div>
+        </div>
+
+        {gpsError && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{gpsError}</p>}
+        {radarMessage && <p role="status" className="mt-3 rounded-lg border border-cyan-400/25 bg-cyan-400/10 p-3 text-sm text-cyan-100">{radarMessage}</p>}
+        {soundError && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{soundError}</p>}
+        {nearestCamera && <div role="alert" aria-live="assertive" className="mt-4 animate-pulse rounded-xl border-2 border-amber-300 bg-amber-400 px-4 py-4 text-center text-base font-black leading-relaxed text-slate-950 shadow-[0_0_26px_rgba(251,191,36,0.28)] sm:text-lg">
+          TRAFFITECH CAMERA AHEAD — {Math.round(nearestCamera.distanceMeters)}m ({nearestCamera.location_name} • Limit: {nearestCamera.speed_limit_kmh} km/h)
+        </div>}
+
+        <div className="mt-5 rounded-xl border border-slate-700 bg-slate-900/70 p-4">
+          <div>
+            <h3 className="font-bold text-white">Community Camera Pin</h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">Verified and placed drivers can share a checkpoint at their current location. Only submit when safely stopped.</p>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <label className="grid gap-1 text-xs font-semibold text-slate-300">
+              <span>Camera location name</span>
+              <input className={inputClass} value={cameraName} onChange={(event) => setCameraName(event.target.value)} maxLength={120} placeholder="e.g. Weija Junction" />
+            </label>
+            <button type="button" className={`${buttonClass} self-end`} onClick={reportCamera} disabled={!canPinCamera || reportingCamera}>
+              <MapPin size={16} aria-hidden="true" />{reportingCamera ? 'Pinning…' : 'Pin New Camera Here (400m Radar)'}
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">This pin will use the {currentSpeedLimit} km/h {speedZone === 'town' ? 'Town' : 'Highway'} limit.</p>
+          {!['Verified', 'Placed'].includes(profile.vetting_status) && <p className="mt-2 text-xs text-amber-200">Camera reporting is available after driver verification.</p>}
+          {gps?.speedKmh != null && gps.speedKmh > 5 && <p className="mt-2 text-xs font-semibold text-amber-200">Stop safely before submitting a camera pin.</p>}
+          {radarError && <p role="alert" className="mt-2 text-sm text-rose-300">{radarError}</p>}
+        </div>
+
+        <div className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
+          <h3 className="text-sm font-bold text-cyan-100">GPS-MTTD Anti-Scam Checklist</h3>
+          <ul className="mt-2 grid gap-2 text-xs leading-relaxed text-slate-300 sm:grid-cols-2">
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Confirm posted road signs; camera reports are advisory and may be outdated.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Never pay a roadside penalty through an unsolicited link or personal mobile-money number.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Use official Ghana Police channels to verify any enforcement notice.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Do not handle your phone while driving; pull over or ask a passenger to report.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-rose-500/40 bg-gradient-to-br from-[#250B13] via-[#170D18] to-[#0F172A] p-5 text-white shadow-lg shadow-rose-950/20 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 p-2.5 text-rose-200"><MapPin size={22} aria-hidden="true" /></div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-rose-300">Emergency SOS &amp; Live Location</p>
+            <h2 className="mt-1 text-lg font-bold">Need urgent assistance?</h2>
+            <p className="mt-1 text-sm leading-relaxed text-slate-300">SOS shares your name, vehicle summary, and current GPS location with the IBIS Fleet Operations team.</p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a className="inline-flex items-center justify-center rounded-lg border border-rose-300/40 bg-rose-500/15 px-4 py-2.5 text-sm font-bold text-rose-100 hover:bg-rose-500/25" href="tel:191">Call Police 191</a>
+          <a className="inline-flex items-center justify-center rounded-lg border border-rose-300/40 bg-rose-500/15 px-4 py-2.5 text-sm font-bold text-rose-100 hover:bg-rose-500/25" href="tel:112">Call Emergency 112</a>
+          {!sosConfirmation
+            ? <button type="button" className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:from-red-500 hover:to-rose-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-400/30" onClick={() => { setSosError(''); setSosConfirmation(true) }}>{sosResult ? 'Update SOS Location' : 'Start Emergency SOS'}</button>
+            : <span className="inline-flex items-center gap-2 rounded-lg border border-rose-300/30 bg-rose-950/50 px-3 py-2 text-xs font-semibold text-rose-100"><Clock3 size={15} />Confirmation required</span>}
+        </div>
+        {sosConfirmation && <div className="mt-4 rounded-xl border border-rose-400/40 bg-rose-950/50 p-4">
+          <p className="text-sm font-semibold text-rose-100">Confirm to share your current GPS location with IBIS Fleet Operations. If there is immediate danger, call 191 or 112 now.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" onClick={triggerSos} disabled={sosBusy}>{sosBusy ? 'Sending SOS…' : 'Confirm & Send SOS'}</button>
+            <button type="button" className="rounded-lg border border-slate-500 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" onClick={() => setSosConfirmation(false)} disabled={sosBusy}>Cancel</button>
+          </div>
+        </div>}
+        {sosError && <p role="alert" className="mt-3 rounded-lg border border-rose-400/30 bg-rose-950/50 p-3 text-sm text-rose-100">{sosError}</p>}
+        {sosResult && <div className="mt-4 rounded-xl border border-rose-300/30 bg-black/20 p-4">
+          <p className="font-bold text-rose-100">SOS recorded. Your live location link is ready:</p>
+          <a className="mt-2 inline-flex items-center gap-2 break-all text-sm font-semibold text-amber-200 underline underline-offset-2" href={sosMapUrl} target="_blank" rel="noreferrer"><MapPin size={15} className="shrink-0" />Open live location in Google Maps</a>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a className="inline-flex items-center justify-center rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/25" href={sosWhatsappUrl} target="_blank" rel="noreferrer">WhatsApp IBIS Fleet SOS Desk</a>
+            {dealerSosUrl && <a className="inline-flex items-center justify-center rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/25" href={dealerSosUrl} target="_blank" rel="noreferrer">WhatsApp Assigned Vehicle Dealer</a>}
+          </div>
+        </div>}
       </section>
 
       <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
@@ -1025,6 +1394,9 @@ function AdminPage() {
   const [drivers, setDrivers] = useState([])
   const [vehicles, setVehicles] = useState([])
   const [metrics, setMetrics] = useState({ leads: 0, verified: 0, placed: 0, available: 0 })
+  const [sosAlerts, setSosAlerts] = useState([])
+  const [sosFeedError, setSosFeedError] = useState('')
+  const [resolvingSosId, setResolvingSosId] = useState('')
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -1073,6 +1445,54 @@ function AdminPage() {
     return () => { active = false }
   }, [session])
 
+  useEffect(() => {
+    if (!session || !supabase) return undefined
+    let active = true
+    async function loadActiveSosAlerts() {
+      const { data, error: alertsError } = await supabase
+        .from('sos_alerts')
+        .select('id, driver_name, driver_phone, vehicle_summary, latitude, longitude, accuracy_meters, google_maps_url, created_at')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+      if (!active) return
+      if (alertsError) {
+        setSosFeedError(alertsError.message)
+        return
+      }
+      setSosAlerts(data || [])
+      setSosFeedError('')
+    }
+    loadActiveSosAlerts()
+    const timer = window.setInterval(loadActiveSosAlerts, 15000)
+    const channel = supabase
+      .channel('admin-active-driver-sos')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sos_alerts' }, loadActiveSosAlerts)
+      .subscribe()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      supabase.removeChannel(channel)
+    }
+  }, [session])
+
+  async function resolveSosAlert(alertId) {
+    if (!supabase) return
+    setResolvingSosId(alertId)
+    setSosFeedError('')
+    try {
+      const { error: resolveError } = await supabase
+        .from('sos_alerts')
+        .update({ status: 'resolved', resolved_at: new Date().toISOString() })
+        .eq('id', alertId)
+      if (resolveError) throw resolveError
+      setSosAlerts((current) => current.filter((alert) => alert.id !== alertId))
+    } catch (resolveError) {
+      setSosFeedError(resolveError instanceof Error ? resolveError.message : 'The SOS alert could not be resolved.')
+    } finally {
+      setResolvingSosId('')
+    }
+  }
+
   async function signIn(event) {
     event.preventDefault()
     setError('')
@@ -1107,6 +1527,29 @@ function AdminPage() {
           <a className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" href="/driver-portal" target="_blank" rel="noreferrer">Driver Portal <ExternalLink size={14} aria-hidden="true" /></a>
           <button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button>
         </div>
+        {sosFeedError && <p role="alert" className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">Emergency alert feed could not be refreshed: {sosFeedError}</p>}
+        {sosAlerts.length > 0 && <section aria-label="Active Emergency SOS alerts" className="mb-5 rounded-2xl border-2 border-rose-500 bg-gradient-to-r from-rose-950 via-red-950 to-rose-900 p-4 text-white shadow-xl shadow-rose-950/25 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-3 w-3 animate-pulse rounded-full bg-rose-300 shadow-[0_0_14px_rgba(253,164,175,0.9)]" aria-hidden="true" />
+            <h2 className="text-sm font-black uppercase tracking-[0.12em] text-rose-100">Active Driver SOS · {sosAlerts.length}</h2>
+            <span className="ml-auto text-xs text-rose-200">Live feed · refreshes every 15 seconds</span>
+          </div>
+          <div className="mt-3 space-y-3">
+            {sosAlerts.map((alert) => <article key={alert.id} className="rounded-xl border border-rose-300/25 bg-black/20 p-3 sm:p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words font-bold text-white">{alert.driver_name} <span className="font-medium text-rose-100">· {alert.driver_phone}</span></p>
+                  <p className="mt-1 text-sm text-rose-100">{alert.vehicle_summary || 'Vehicle not assigned'} · {alert.accuracy_meters != null ? `GPS accuracy ±${Math.round(Number(alert.accuracy_meters))}m` : 'GPS accuracy unavailable'}</p>
+                  <p className="mt-1 text-xs text-rose-200">{new Date(alert.created_at).toLocaleString('en-GH', { timeZone: 'Africa/Accra' })} · {Number(alert.latitude).toFixed(5)}, {Number(alert.longitude).toFixed(5)}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <a className="inline-flex items-center justify-center rounded-lg border border-amber-300/50 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-300/20" href={alert.google_maps_url} target="_blank" rel="noreferrer"><MapPin size={15} className="mr-1.5" />Open Map</a>
+                  <button type="button" className="inline-flex items-center justify-center rounded-lg border border-rose-200/50 px-3 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-800/70 disabled:opacity-60" onClick={() => resolveSosAlert(alert.id)} disabled={resolvingSosId === alert.id}>{resolvingSosId === alert.id ? 'Resolving…' : 'Mark Resolved'}</button>
+                </div>
+              </div>
+            </article>)}
+          </div>
+        </section>}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
