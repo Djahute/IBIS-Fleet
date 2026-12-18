@@ -223,8 +223,8 @@ function VehicleThumbnail({ photoUrl, alt, className = '' }) {
   )
 }
 
-function Field({ label, children, icon: Icon }) {
-  return <label className="block text-sm font-semibold text-slateink"><span className="flex items-center gap-2">{Icon && <Icon aria-hidden="true" size={16} className="text-amberfleet" />}{label}</span><div className="mt-1.5">{children}</div></label>
+function Field({ label, children, icon: Icon, labelClassName = 'text-slateink' }) {
+  return <label className={`block text-sm font-semibold ${labelClassName}`}><span className="flex items-center gap-2">{Icon && <Icon aria-hidden="true" size={16} className="text-amberfleet" />}{label}</span><div className="mt-1.5">{children}</div></label>
 }
 
 const inputClass = 'w-full rounded-xl border border-slate-700 bg-[#080E1E] px-4 py-3 text-white shadow-inner outline-none transition-all placeholder:text-slate-500 hover:border-slate-600 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/25'
@@ -1424,7 +1424,7 @@ function AdminPage() {
       setError('')
       try {
         const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, created_at').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
@@ -1679,7 +1679,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   function exportDrivers() {
     try {
       const rows = [
-        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'Created At'],
+        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'CID Officer Name', 'CID Badge Number', 'CID Station', 'CID Officer Phone', 'CID Reference Number', 'CID Verification Status', 'CID Verification Fee (GHS)', 'CID Fee Paid', 'CID Remarks', 'Created At'],
         ...listed.map((driver) => [
           driver.id,
           driver.full_name,
@@ -1703,6 +1703,15 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           driver.guarantor_2_phone,
           driver.guarantor_2_relationship,
           driver.guarantor_2_occupation,
+          driver.cid_officer_name,
+          driver.cid_badge_number,
+          driver.cid_station,
+          driver.cid_officer_phone,
+          driver.cid_reference_number,
+          driver.cid_verification_status,
+          driver.cid_fee_amount,
+          driver.cid_fee_paid,
+          driver.cid_notes,
           driver.created_at
         ])
       ]
@@ -1909,6 +1918,11 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           })}
         </div>
       </section>
+      <CidVerificationPanel
+        driver={driver}
+        busy={Boolean(working)}
+        onSave={updateDriver}
+      />
       <div className="mt-4 max-w-xl">
         <Field label="Assigned Lot Vehicle">
           <select className={inputClass} value={driver.selected_vehicle_id || ''} disabled={Boolean(working)} onChange={(event) => assignVehicle(driver, event.target.value)}>
@@ -1958,6 +1972,93 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
     </article>)}</div>}
     {previewDriver && <DriverPortalPreviewModal driver={previewDriver} vehicles={vehicles} onClose={() => setPreviewDriver(null)} />}
   </div>
+}
+
+function CidVerificationPanel({ driver, busy, onSave }) {
+  const [form, setForm] = useState(() => ({
+    cid_officer_name: driver.cid_officer_name || '',
+    cid_badge_number: driver.cid_badge_number || '',
+    cid_station: driver.cid_station || '',
+    cid_officer_phone: driver.cid_officer_phone || '',
+    cid_reference_number: driver.cid_reference_number || '',
+    cid_verification_status: driver.cid_verification_status || 'Pending',
+    cid_fee_paid: Boolean(driver.cid_fee_paid),
+    cid_notes: driver.cid_notes || ''
+  }))
+  const [saved, setSaved] = useState(false)
+
+  function updateField(event) {
+    const { name, value, type, checked } = event.target
+    setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
+    setSaved(false)
+  }
+
+  async function saveVerification(event) {
+    event.preventDefault()
+    const savedSuccessfully = await onSave(driver.id, {
+      cid_officer_name: form.cid_officer_name.trim() || null,
+      cid_badge_number: form.cid_badge_number.trim() || null,
+      cid_station: form.cid_station.trim() || null,
+      cid_officer_phone: form.cid_officer_phone.trim() || null,
+      cid_reference_number: form.cid_reference_number.trim() || null,
+      cid_verification_status: form.cid_verification_status,
+      cid_fee_amount: 300,
+      cid_fee_paid: form.cid_fee_paid,
+      cid_notes: form.cid_notes.trim() || null
+    })
+    setSaved(savedSuccessfully)
+  }
+
+  const officerPhone = normalizeGhanaPhoneNumber(form.cid_officer_phone)
+
+  return <details className="mt-4 rounded-xl border border-amber-500/40 bg-slate-900/90 p-4">
+    <summary className="cursor-pointer font-bold text-amber-300">CID Background &amp; Guarantor Verification (GHS 300 Fee)</summary>
+    <form className="mt-4 space-y-4" onSubmit={saveVerification}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Verifying CID Officer Full Name" labelClassName="text-slate-200">
+          <input className={inputClass} name="cid_officer_name" value={form.cid_officer_name} onChange={updateField} autoComplete="off" />
+        </Field>
+        <Field label="Service / Badge Number" labelClassName="text-slate-200">
+          <input className={inputClass} name="cid_badge_number" value={form.cid_badge_number} onChange={updateField} autoComplete="off" />
+        </Field>
+        <Field label="CID Office / Station" labelClassName="text-slate-200">
+          <input className={inputClass} name="cid_station" value={form.cid_station} onChange={updateField} placeholder="e.g., Weija Divisional CID / CID HQ" autoComplete="off" />
+        </Field>
+        <Field label="CID Officer Phone Number" labelClassName="text-slate-200">
+          <input className={inputClass} name="cid_officer_phone" type="tel" value={form.cid_officer_phone} onChange={updateField} autoComplete="off" />
+          {form.cid_officer_phone && <span className="mt-2 flex gap-3 text-sm">
+            <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${officerPhone}`}>Call</a>
+            <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${officerPhone}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          </span>}
+        </Field>
+        <Field label="Clearance / Report Reference No." labelClassName="text-slate-200">
+          <input className={inputClass} name="cid_reference_number" value={form.cid_reference_number} onChange={updateField} autoComplete="off" />
+        </Field>
+        <Field label="Verification Status" labelClassName="text-slate-200">
+          <select className={inputClass} name="cid_verification_status" value={form.cid_verification_status} onChange={updateField}>
+            {['Pending', 'Cleared', 'Flagged'].map((status) => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-[#080E1E] p-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-100">Verification Fee: GHS 300</p>
+          <p className="mt-1 text-xs text-slate-400">GHS 300 — {form.cid_fee_paid ? 'Paid' : 'Unpaid'}</p>
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-100">
+          <input className="h-4 w-4 accent-amber-500" type="checkbox" name="cid_fee_paid" checked={form.cid_fee_paid} onChange={updateField} />
+          Mark GHS 300 as paid
+        </label>
+      </div>
+      <Field label="Verification Remarks" labelClassName="text-slate-200">
+        <textarea className={`${inputClass} min-h-24 resize-y`} name="cid_notes" value={form.cid_notes} onChange={updateField} />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={buttonClass} type="submit" disabled={busy}>Save CID Verification</button>
+        {saved && <span role="status" className="text-sm font-semibold text-emerald-300">CID verification saved.</span>}
+      </div>
+    </form>
+  </details>
 }
 
 function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
