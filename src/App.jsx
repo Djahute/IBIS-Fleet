@@ -22,6 +22,21 @@ const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
 const DRIVER_PORTAL_URL = 'https://ibis-fleet.netlify.app/driver-portal'
+const FLEET_CATEGORIES = ['All Fleet', 'Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)']
+const FLEET_CONDITIONS = ['Brand New', 'Slightly Used']
+const STANDARD_FLEET_CATALOG = [
+  { name: 'Toyota Vitz', category: 'Compact Car', condition: 'Slightly Used', specs: '1.0L/1.3L Petrol • ~18 km/L • Auto • Ice-Cold AC • 5-Seater' },
+  { name: 'Hyundai i10', category: 'Compact Car', condition: 'Slightly Used', specs: '1.1L Petrol • ~19 km/L • Auto/Manual • AC' },
+  { name: 'Suzuki Swift', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L DualJet • ~20 km/L • Auto • AC' },
+  { name: 'Kia Morning / Picanto', category: 'Compact Car', condition: 'Slightly Used', specs: '1.0L • ~19 km/L • Auto • AC' },
+  { name: 'Suzuki Alto / S-Presso', category: 'Compact Car', condition: 'Slightly Used', specs: '1.0L • ~22 km/L • Manual/Auto • AC' },
+  { name: 'BYD Seagull', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '30–38 kWh Blade Battery • ~305–405 km range • Fast Charge • Zero Petrol Cost' },
+  { name: 'Wuling Bingo EV', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '31.9 kWh • ~333 km range • Auto • AC' },
+  { name: 'Nissan Leaf', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '40 kWh • ~270 km range • Auto • AC' },
+  { name: 'Haojue 115 / 125', category: 'Motorbike', condition: 'Slightly Used', specs: '115cc–125cc 4-Stroke • Ultra-Low Fuel • Heavy-Duty Rear Rack' },
+  { name: 'Haojue 190 / Boxer BM150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc–190cc • High Torque for Accra Hills & Deliveries' },
+  { name: 'Apsonic AP150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc Commercial • Rugged Suspension' }
+]
 const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
@@ -264,6 +279,11 @@ function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onTog
 function ApplyPage() {
   const [licenseGate, setLicenseGate] = useState('')
   const [guarantorGate, setGuarantorGate] = useState('')
+  const [fleetCategory, setFleetCategory] = useState('All Fleet')
+  const [vehicleCondition, setVehicleCondition] = useState('Slightly Used')
+  const [selectedCatalogModel, setSelectedCatalogModel] = useState(null)
+  const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(false)
+  const [evChargingReady, setEvChargingReady] = useState(false)
   const [form, setForm] = useState({
     full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
@@ -292,8 +312,14 @@ function ApplyPage() {
     setDuplicateApplication(null)
     setForm((current) => ({ ...current, [key]: value }))
   }
+  const selectedCategory = selectedVehicle?.vehicle_category || selectedCatalogModel?.category || (fleetCategory === 'Compact Cars' ? 'Compact Car' : fleetCategory === 'Electric Vehicles (EV)' ? 'Electric Vehicle (EV)' : fleetCategory === 'Motorbikes (Work & Pay)' ? 'Motorbike' : 'Compact Car')
+  const selectedCondition = selectedVehicle?.condition || selectedCatalogModel?.condition || vehicleCondition
+  const motorbikeSelected = selectedCategory === 'Motorbike'
+  const evSelected = selectedCategory === 'Electric Vehicle (EV)'
   const rejected = licenseGate === 'No' || guarantorGate === 'No'
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
+  const categoryReady = !motorbikeSelected || motorbikeRulesAcknowledged
+  const evReady = !evSelected || evChargingReady
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
   const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === selectedVehicleId)
   const portalPin = form.portal_pin || ghanaCardLastFour(form.ghana_card_number)
@@ -322,7 +348,7 @@ function ApplyPage() {
 
     supabase
       .from('available_vehicles')
-      .select('id, car_model, car_year, transmission, initial_deposit, driver_daily_rate, driver_weekly_rate, driver_monthly_rate, contract_duration_months, status, photo_url, insurance_tracker_terms')
+      .select('id, car_model, car_year, transmission, initial_deposit, driver_daily_rate, driver_weekly_rate, driver_monthly_rate, contract_duration_months, status, photo_url, insurance_tracker_terms, vehicle_category, condition, specs_summary')
       .eq('status', 'Available')
       .order('car_year', { ascending: false })
       .then(({ data, error: inventoryError }) => {
@@ -349,7 +375,20 @@ function ApplyPage() {
 
   function chooseVehicle(vehicle) {
     setSelectedVehicleId(vehicle ? String(vehicle.id) : '')
+    setSelectedCatalogModel(null)
     setForm((current) => ({ ...current, preferred_car: vehicle ? vehicleSummary(vehicle) : ANY_AVAILABLE_VEHICLE }))
+  }
+
+  function chooseCatalogModel(model) {
+    setSelectedVehicleId('')
+    setSelectedCatalogModel(model)
+    setFleetCategory(model.category === 'Compact Car' ? 'Compact Cars' : model.category === 'Electric Vehicle (EV)' ? 'Electric Vehicles (EV)' : 'Motorbikes (Work & Pay)')
+    setVehicleCondition(model.condition)
+    setForm((current) => ({
+      ...current,
+      preferred_car: model.name,
+      license_class: model.category === 'Motorbike' ? 'Class A / DVLA Motorbike' : current.license_class
+    }))
   }
 
   function changeGuarantorGate(value) {
@@ -406,6 +445,14 @@ function ApplyPage() {
         : 'Please answer both eligibility questions before submitting.')
       return
     }
+    if (motorbikeSelected && !motorbikeRulesAcknowledged) {
+      setError('Acknowledge all Work & Pay Motorbike Program Rules before submitting.')
+      return
+    }
+    if (evSelected && !evChargingReady) {
+      setError('Confirm EV charging access before submitting.')
+      return
+    }
     if (!ghanaCardPattern.test(form.ghana_card_number)) {
       setError('Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X')
       return
@@ -451,9 +498,12 @@ function ApplyPage() {
       const preferredVehicle = selectedVehicle ? vehicleSummary(selectedVehicle) : ANY_AVAILABLE_VEHICLE
       const driverApplication = {
         ...form,
-        preferred_car: preferredVehicle,
-        preferred_vehicle: preferredVehicle,
+        preferred_car: selectedCatalogModel ? selectedCatalogModel.name : preferredVehicle,
+        preferred_vehicle: selectedCatalogModel ? selectedCatalogModel.name : preferredVehicle,
         selected_vehicle_id: selectedVehicle ? String(selectedVehicle.id) : null,
+        vehicle_category: selectedVehicle?.vehicle_category || selectedCatalogModel?.category || (fleetCategory === 'Compact Cars' ? 'Compact Car' : fleetCategory === 'Electric Vehicles (EV)' ? 'Electric Vehicle (EV)' : fleetCategory === 'Motorbikes (Work & Pay)' ? 'Motorbike' : 'Compact Car'),
+        vehicle_condition: selectedVehicle?.condition || selectedCatalogModel?.condition || vehicleCondition,
+        ev_charging_ready: evSelected ? evChargingReady : false,
         portal_pin: portalPin,
         ghana_card_number: form.ghana_card_number,
         ghana_card_photo: photoPath,
@@ -552,11 +602,18 @@ function ApplyPage() {
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Work &amp; Pay Vehicles</p>
                 <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
               </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {FLEET_CATEGORIES.map((category) => <button key={category} type="button" aria-pressed={fleetCategory === category} onClick={() => { setFleetCategory(category); setSelectedVehicleId(''); setSelectedCatalogModel(null) }} className={`rounded-xl px-3 py-2 text-xs font-bold transition ${fleetCategory === category ? 'bg-amber-400 text-slate-950' : 'border border-slate-600 bg-slate-800 text-slate-200 hover:border-amber-400'}`}>{category}</button>)}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-300">Condition:</span>
+                {FLEET_CONDITIONS.map((condition) => <button key={condition} type="button" aria-pressed={vehicleCondition === condition} onClick={() => { setVehicleCondition(condition); setSelectedCatalogModel((current) => current ? { ...current, condition } : current) }} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${vehicleCondition === condition ? 'bg-white text-slate-950' : 'border border-slate-600 text-slate-300'}`}>{condition}</button>)}
+              </div>
               {vehiclesLoading && <p className="mt-4 text-sm text-slate-300" role="status">Loading available vehicles…</p>}
               {vehiclesError && <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">{vehiclesError}</p>}
-              {!vehiclesLoading && vehicles.length > 0 && (
+              {!vehiclesLoading && vehicles.filter((vehicle) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && (vehicle.vehicle_category || 'Compact Car') === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && vehicle.vehicle_category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && vehicle.vehicle_category === 'Motorbike')).filter((vehicle) => vehicle.condition ? vehicle.condition === vehicleCondition : vehicleCondition === 'Slightly Used').length > 0 && (
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  {vehicles.map((vehicle) => {
+                  {vehicles.filter((vehicle) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && (vehicle.vehicle_category || 'Compact Car') === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && vehicle.vehicle_category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && vehicle.vehicle_category === 'Motorbike')).filter((vehicle) => vehicle.condition ? vehicle.condition === vehicleCondition : vehicleCondition === 'Slightly Used').map((vehicle) => {
                     const selected = String(vehicle.id) === selectedVehicleId
                     const summary = vehicleSummary(vehicle)
                     return (
@@ -571,6 +628,8 @@ function ApplyPage() {
                         {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
                         <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
                         <h2 className="mt-3 pr-5 text-sm font-bold leading-snug sm:text-base">{summary}</h2>
+                        <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-cyan-400/15 px-2 py-1 text-[10px] font-bold text-cyan-200">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2 py-1 text-[10px] font-bold text-slate-200">{vehicle.condition || 'Slightly Used'}</span></div>
+                        {vehicle.specs_summary && <p className="mt-2 text-[10px] leading-relaxed text-slate-300 sm:text-xs">{vehicle.specs_summary}</p>}
                         {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-2 text-[11px] leading-snug text-slate-300 sm:text-xs">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
                         <p className="mt-2 text-[11px] font-semibold leading-snug text-amber-300 sm:text-xs">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
                         <p className="text-[11px] leading-snug text-slate-300 sm:text-xs">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
@@ -593,6 +652,31 @@ function ApplyPage() {
                 </span>
                 {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
               </button>
+              <div className="mt-5">
+                <h2 className="text-sm font-bold text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
+                <p className="mt-1 text-xs text-slate-400">Rates &amp; Deposit Confirmed Upon Lot Match</p>
+                <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
+                  {STANDARD_FLEET_CATALOG.filter((model) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && model.category === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && model.category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && model.category === 'Motorbike')).map((model) => {
+                    const selected = selectedCatalogModel?.name === model.name
+                    return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-3 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-white">{model.name}</p><p className="mt-1 text-xs text-slate-300">{model.category}</p></div><span className="rounded-full border border-slate-600 px-2 py-1 text-[10px] font-bold text-slate-300">{vehicleCondition}</span></div>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-300">{model.specs}</p>
+                      <p className="mt-2 text-xs font-semibold text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
+                    </button>
+                  })}
+                </div>
+              </div>
+              {(selectedVehicle || selectedCatalogModel) && <section className="mt-4 rounded-xl border-2 border-amber-400/50 bg-amber-400/10 p-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Selected Vehicle Specification View</p>
+                <h2 className="mt-1 text-lg font-bold text-white">{selectedVehicle ? vehicleSummary(selectedVehicle) : selectedCatalogModel.name}</h2>
+                <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                  <div><dt className="text-slate-400">Engine / Battery</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || selectedCatalogModel.specs.split(' • ')[0]}</dd></div>
+                  <div><dt className="text-slate-400">Fuel / Range</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || selectedCatalogModel.specs.split(' • ').slice(1, 3).join(' • ')}</dd></div>
+                  <div><dt className="text-slate-400">Transmission</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.transmission || (selectedCatalogModel.category === 'Electric Vehicle (EV)' ? 'Automatic' : 'See model specification')}</dd></div>
+                  <div><dt className="text-slate-400">Condition</dt><dd className="mt-1 font-semibold text-white">{selectedCondition}</dd></div>
+                </dl>
+                <p className="mt-3 text-sm font-bold text-amber-200">{selectedVehicle ? `Real Lot Rates: GHS ${money(selectedVehicle.driver_weekly_rate)} / Week · GHS ${money(selectedVehicle.driver_monthly_rate)} / Month` : 'Rates Quoted Upon Dealer Match'}</p>
+              </section>}
             </section>
 
             <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
@@ -647,10 +731,32 @@ function ApplyPage() {
                       {profilePhotoPreview && <img className="mt-3 h-24 w-24 rounded-full border-2 border-amber-400 object-cover shadow-sm" src={profilePhotoPreview} alt="Driver profile photo preview" />}
                     </div>
                   </Field>
-                  <Field label="DVLA License Class" icon={BadgeCheck}><select className={inputClass} value={form.license_class} onChange={update('license_class')} required><option value="">Select class</option>{licenseClasses.map((item) => <option key={item}>{item}</option>)}</select></Field>
+                  <Field label={motorbikeSelected ? 'DVLA Motorbike License' : 'DVLA License Class'} icon={BadgeCheck}>
+                    <select className={inputClass} value={form.license_class} onChange={update('license_class')} required>
+                      <option value="">Select class</option>
+                      {(motorbikeSelected ? ['Class A (Motorbike Rider’s License)', 'Learner / Pending'] : licenseClasses).map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                  </Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
                 </div>
+                {motorbikeSelected && <section className="mt-5 rounded-2xl border border-amber-400/40 bg-amber-50 p-4 text-slateink">
+                  <h3 className="font-bold text-navy">Work &amp; Pay Motorbike Program Rules</h3>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    {['Valid Class A Rider’s License', 'Mandatory DOT Helmet & Reflective Vest', 'GPS Tracker + Remote Cut-Off compliance', 'Bolt Bike / Yango / Courier experience + 2 credible guarantors'].map((rule) => <li key={rule} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-amber-700" />{rule}</li>)}
+                  </ul>
+                  <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-amber-300 bg-white p-3 text-sm font-semibold">
+                    <input className="mt-1 h-4 w-4 accent-amber-700" type="checkbox" checked={motorbikeRulesAcknowledged} onChange={(event) => setMotorbikeRulesAcknowledged(event.target.checked)} required />
+                    I acknowledge and agree to every Work &amp; Pay Motorbike Program Rule above.
+                  </label>
+                </section>}
+                {evSelected && <section className="mt-5 rounded-2xl border border-cyan-400/40 bg-cyan-50 p-4 text-slateink">
+                  <h3 className="font-bold text-navy">EV Charging Access</h3>
+                  <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm font-semibold">
+                    <input className="mt-1 h-4 w-4 accent-cyan-700" type="checkbox" checked={evChargingReady} onChange={(event) => setEvChargingReady(event.target.checked)} required />
+                    I have overnight compound socket access or reliable access to an Accra fast-charging station.
+                  </label>
+                </section>}
                 <fieldset className="mt-5">
                   <legend className="text-sm font-semibold text-slateink">Preferred Remittance Schedule</legend>
                   <div className="mt-2 grid grid-cols-3 gap-3">{paymentChoices.map((item) => {
@@ -669,7 +775,9 @@ function ApplyPage() {
                 </label>
                 <div className="mt-5 space-y-3">
                   <GateQuestion
-                    label="Do you hold a valid DVLA Class B (or higher) commercial license and an active Bolt, Uber, or Yango driver account?"
+                    label={motorbikeSelected
+                      ? 'Do you hold a valid DVLA Class A motorbike rider’s license and delivery, Bolt Bike, Yango, or courier experience?'
+                      : 'Do you hold a valid DVLA Class B (or higher) commercial license and an active Bolt, Uber, or Yango driver account?'}
                     value={licenseGate} onChange={(value) => setLicenseGate(value)}
                   />
                   <GateQuestion
@@ -1230,6 +1338,7 @@ function DriverPortalPage() {
       <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
         <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" /><h2 className="text-lg font-bold">Selected Vehicle &amp; Terms</h2></div>
         <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
+        <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{profile.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{profile.vehicle_condition || 'Slightly Used'}</span>{profile.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {profile.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
         {profile.vehicle_terms ? (
           <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
             <div><p className="text-xs text-slate-500">All-In Weekly</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.weekly_rate)}</p></div>
@@ -1357,6 +1466,7 @@ function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
         <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
           <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" aria-hidden="true" /><h3 className="text-lg font-bold">Selected Vehicle &amp; Terms</h3></div>
           <p className="mt-3 font-semibold text-slate-800">{preferredVehicle}</p>
+          <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{driver.vehicle_category || linkedVehicle?.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{driver.vehicle_condition || linkedVehicle?.condition || 'Slightly Used'}</span></div>
           {linkedVehicle ? (
             <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
               <div><p className="text-xs text-slate-500">All-In Weekly</p><p className="mt-1 font-bold text-navy">GHS {money(weeklyRate)}</p></div>
@@ -1424,7 +1534,7 @@ function AdminPage() {
       setError('')
       try {
         const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, created_at').order('created_at', { ascending: false }),
+          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, vehicle_category, vehicle_condition, ev_charging_ready, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
@@ -1672,14 +1782,16 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       selected_vehicle_id: vehicleId || null,
       preferred_vehicle: assignedVehicle
         ? vehicleSummary(assignedVehicle)
-        : driver.preferred_vehicle || driver.preferred_car || ANY_AVAILABLE_VEHICLE
+        : driver.preferred_vehicle || driver.preferred_car || ANY_AVAILABLE_VEHICLE,
+      vehicle_category: assignedVehicle?.vehicle_category || driver.vehicle_category || 'Compact Car',
+      vehicle_condition: assignedVehicle?.condition || driver.vehicle_condition || 'Slightly Used'
     })
   }
 
   function exportDrivers() {
     try {
       const rows = [
-        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'CID Officer Name', 'CID Badge Number', 'CID Station', 'CID Officer Phone', 'CID Reference Number', 'CID Verification Status', 'CID Verification Fee (GHS)', 'CID Fee Paid', 'CID Remarks', 'Created At'],
+        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Vehicle Category', 'Vehicle Condition', 'EV Charging Ready', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'CID Officer Name', 'CID Badge Number', 'CID Station', 'CID Officer Phone', 'CID Reference Number', 'CID Verification Status', 'CID Verification Fee (GHS)', 'CID Fee Paid', 'CID Remarks', 'Created At'],
         ...listed.map((driver) => [
           driver.id,
           driver.full_name,
@@ -1692,6 +1804,9 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           driver.payment_preference,
           driver.deposit_ready,
           driver.preferred_vehicle || driver.preferred_car,
+          driver.vehicle_category,
+          driver.vehicle_condition,
+          driver.ev_charging_ready,
           driver.selected_vehicle_id,
           driver.vetting_status,
           driver.admin_notes,
@@ -1880,6 +1995,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           <h3 className="break-words text-lg font-bold text-navy">{driver.full_name}</h3>
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
           {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
+          <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{driver.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{driver.vehicle_condition || 'Slightly Used'}</span>{driver.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {driver.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
           <div className="mt-2"><DriverPortalActions driver={driver} /></div>
           </div>
@@ -2142,7 +2258,7 @@ const newVehicle = {
   lot_name: '', lot_location: '', dealer_phone: '', car_model: '', car_year: '', plate_or_chassis: '',
   dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '',
   weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available',
-  insurance_tracker_terms: ''
+  insurance_tracker_terms: '', vehicle_category: 'Compact Car', condition: 'Slightly Used', specs_summary: ''
 }
 
 function Inventory({ vehicles, onRefresh, onDelete }) {
@@ -2202,7 +2318,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   function exportVehicles() {
     try {
       const rows = [
-        ['Vehicle ID', 'Status', 'Lot Name', 'Lot Location', 'Dealer Phone', 'Car Model', 'Car Year', 'Plate / Chassis', 'Transmission', 'Dealer Cash Price (GHS)', 'Dealer Net Weekly (GHS)', 'Finder Fee (GHS)', 'Weekly Commission (GHS)', 'Initial Deposit (GHS)', 'Insurance & GPS Tracker Terms', 'Driver All-In Daily (GHS)', 'Driver All-In Weekly (GHS)', 'Driver All-In Monthly (GHS)', 'Contract Duration (Months)', 'Photo URL'],
+        ['Vehicle ID', 'Status', 'Lot Name', 'Lot Location', 'Dealer Phone', 'Car Model', 'Vehicle Category', 'Condition', 'Specs Summary', 'Car Year', 'Plate / Chassis', 'Transmission', 'Dealer Cash Price (GHS)', 'Dealer Net Weekly (GHS)', 'Finder Fee (GHS)', 'Weekly Commission (GHS)', 'Initial Deposit (GHS)', 'Insurance & GPS Tracker Terms', 'Driver All-In Daily (GHS)', 'Driver All-In Weekly (GHS)', 'Driver All-In Monthly (GHS)', 'Contract Duration (Months)', 'Photo URL'],
         ...listed.map((vehicle) => [
           vehicle.id,
           vehicle.status,
@@ -2210,6 +2326,9 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
           vehicle.lot_location,
           vehicle.dealer_phone,
           vehicle.car_model,
+          vehicle.vehicle_category,
+          vehicle.condition,
+          vehicle.specs_summary,
           vehicle.car_year,
           vehicle.plate_or_chassis,
           vehicle.transmission,
@@ -2314,7 +2433,10 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       initial_deposit: String(vehicle.initial_deposit ?? ''),
       transmission: vehicle.transmission || 'Automatic',
       status: vehicle.status || 'Available',
-      insurance_tracker_terms: vehicle.insurance_tracker_terms || ''
+      insurance_tracker_terms: vehicle.insurance_tracker_terms || '',
+      vehicle_category: vehicle.vehicle_category || 'Compact Car',
+      condition: vehicle.condition || 'Slightly Used',
+      specs_summary: vehicle.specs_summary || ''
     })
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
@@ -2409,8 +2531,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       let saved = Boolean(result.data?.length)
       let fallbackWarning = ''
       let usedLegacySchema = false
-      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'status', 'photo_url', 'insurance_tracker_terms'])) {
-        const { initial_deposit, transmission, status, photo_url, insurance_tracker_terms, ...legacyVehicleData } = vehicleData
+      if (saveError && isMissingColumnError(saveError, ['initial_deposit', 'transmission', 'status', 'photo_url', 'insurance_tracker_terms', 'vehicle_category', 'condition', 'specs_summary'])) {
+        const { initial_deposit, transmission, status, photo_url, insurance_tracker_terms, vehicle_category, condition, specs_summary, ...legacyVehicleData } = vehicleData
         result = await persistVehicle(legacyVehicleData)
         saveError = result.error
         saved = Boolean(result.data?.length)
@@ -2467,6 +2589,17 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         <Field label="Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select location</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></Field>
         <Field label="Dealer Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
         <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
+        <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
+        <Field label="Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Slightly Used</option><option>Brand New</option></select></Field>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {STANDARD_FLEET_CATALOG.map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, car_model: model.name, vehicle_category: model.category, condition: current.condition, specs_summary: model.specs }))}>{model.name}</button>)}
+          </div>
+        </div>
+        <Field label="Engine / Battery & Specs Summary">
+          <textarea className={`${inputClass} min-h-20 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, range/fuel economy, transmission and features" />
+        </Field>
         <Field label="Car Year"><input className={inputClass} type="number" min="1900" max="2100" value={form.car_year} onChange={update('car_year')} required /></Field>
         <Field label="Plate or Chassis"><input className={inputClass} value={form.plate_or_chassis} onChange={update('plate_or_chassis')} required /></Field>
         <Field label="Dealer Cash Price (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_cash_price} onChange={update('dealer_cash_price')} required /></Field>
@@ -2593,6 +2726,8 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
           <div className="min-w-0">
             <h3 className="break-words font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span></div>
+            {vehicle.specs_summary && <p className="mt-2 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
             {vehicle.insurance_tracker_terms && <p className="mt-2 break-words text-xs font-medium text-amber-700">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
           </div>
