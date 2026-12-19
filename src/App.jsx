@@ -644,6 +644,7 @@ function ListVehiclePage() {
           : '',
       owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
       diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+      diaspora_owner_name: '', diaspora_owner_phone: '', diaspora_owner_email: '', diaspora_postal_code: '',
       has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
       inspection_lat: null, inspection_lng: null, google_maps_url: ''
     }))
@@ -3512,6 +3513,12 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         finders_fee_ghs: Number(form.finders_fee_ghs),
         weekly_commission_ghs: Number(form.weekly_commission_ghs),
         initial_deposit: form.initial_deposit === '' ? null : Number(form.initial_deposit),
+        inspection_lat: form.inspection_lat === '' || form.inspection_lat == null
+          ? null
+          : (Number.isFinite(Number(form.inspection_lat)) ? Number(form.inspection_lat) : null),
+        inspection_lng: form.inspection_lng === '' || form.inspection_lng == null
+          ? null
+          : (Number.isFinite(Number(form.inspection_lng)) ? Number(form.inspection_lng) : null),
         insurance_tracker_terms: form.insurance_tracker_terms.trim() || null,
         driver_all_in_weekly: weekly,
         driver_all_in_daily: daily,
@@ -3605,17 +3612,6 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
                 {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 text-xs break-words text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
                 {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
                 {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
-                {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
-                  <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
-                    <p className="font-bold text-amber-900">Diaspora Owner</p>
-                    <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
-                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
-                    {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
-                    {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
-                    {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
-                    {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
-                  </div>
-                )}
                 {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
                   <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
                     <p className="font-bold text-amber-900">Diaspora Owner</p>
@@ -3841,6 +3837,17 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
             {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 break-words text-xs text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
             {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
             {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+            {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
+              <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
+                <p className="font-bold text-amber-900">Diaspora Owner</p>
+                <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
+                {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
+                {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
+                {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
+                {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-1.5">
               {vehicle.has_form_c && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">DVLA / Form C</span>}
               {vehicle.has_commercial_insurance && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Commercial Insurance</span>}
