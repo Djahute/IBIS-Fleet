@@ -7,7 +7,7 @@ import {
   ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
-import IbisLogo from './IbisLogo'
+import IbisLogo from './components/IbisLogo'
 
 const areas = ['Weija', 'McCarthy Hill', 'Mallam', 'Gbawe', 'Kasoa', 'Dansoman', 'Spintex', 'Other']
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
@@ -206,6 +206,24 @@ async function removeDriverAvatar(photoUrl) {
 }
 
 function Shell({ title, children, back, portalLink = false }) {
+  const navigate = useNavigate()
+  const logoTaps = useRef({ count: 0, lastAt: 0 })
+
+  function handleSecretLogoTap() {
+    const now = Date.now()
+    const taps = logoTaps.current
+    if (!taps.lastAt || now - taps.lastAt > 4000) {
+      logoTaps.current = { count: 1, lastAt: now }
+      return
+    }
+    taps.count += 1
+    taps.lastAt = now
+    if (taps.count >= 9) {
+      logoTaps.current = { count: 0, lastAt: 0 }
+      navigate('/admin')
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
@@ -213,7 +231,9 @@ function Shell({ title, children, back, portalLink = false }) {
         <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             {back}
-            <IbisLogo className="h-12 w-[210px] shrink-0 sm:h-14 sm:w-[245px]" />
+            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="IBIS Fleet">
+              <IbisLogo className="h-12 w-[210px] sm:h-14 sm:w-[245px]" />
+            </button>
           </div>
           <div className="hidden items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 sm:flex">
             <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
@@ -290,7 +310,7 @@ function WelcomeLanding() {
         <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
         <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-10 lg:p-14">
           <div className="welcome-orbit mx-auto flex h-32 w-32 items-center justify-center rounded-full sm:h-40 sm:w-40">
-            <IbisLogo className="h-full w-full justify-center" />
+            <IbisLogo className="h-[96px] w-[96px] justify-center" emblemOnly />
           </div>
           <p className="mt-7 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
           <h1 className="mx-auto mt-4 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">
@@ -332,7 +352,7 @@ function WelcomeLanding() {
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
-            <span className="mt-1 block text-base font-bold leading-relaxed">+233 59 286 7978 (059 286 7978)</span>
+            <span className="mt-1 block text-base font-bold leading-relaxed">Weija Operations Desk • 059 286 7978</span>
             <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
           </span>
           <ExternalLink size={18} className="shrink-0 text-green-300" />
@@ -1001,7 +1021,7 @@ function ApplyPage() {
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} aria-hidden="true" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
-              <span className="mt-1 block text-base font-bold leading-relaxed text-white">+233 59 286 7978 <span className="text-slate-300">(059 286 7978)</span></span>
+              <span className="mt-1 block text-base font-bold leading-relaxed text-white">Weija Operations Desk • 059 286 7978</span>
               <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
             </span>
             <ExternalLink size={18} className="shrink-0 text-green-300" aria-hidden="true" />
