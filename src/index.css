@@ -80,7 +80,11 @@ body {
 .app-shell article {
   position: relative;
 }
-.app-shell article::before {
+.app-shell main > section {
+  position: relative;
+  overflow: hidden;
+}
+.app-shell main > section::before {
   position: absolute;
   top: 0;
   right: 0;

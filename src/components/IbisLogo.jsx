@@ -47,8 +47,9 @@ export default function IbisLogo({ className = '', emblemOnly = false }) {
         />
       </div>
       {!emblemOnly && (
-        <span className="whitespace-nowrap text-xl font-black tracking-[0.08em] text-white sm:text-2xl">
-          IBIS <span className="bg-gradient-to-r from-[#FDE68A] to-[#F59E0B] bg-clip-text text-transparent">FLEET</span>
+        <span className="flex min-w-0 flex-col leading-none">
+          <span className="whitespace-nowrap text-[15px] font-black tracking-[0.08em] text-white sm:text-lg">IBIS MOBILITY</span>
+          <span className="mt-1 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-amber-300 sm:text-[10px]">&amp; FLEET SERVICES</span>
         </span>
       )}
     </div>

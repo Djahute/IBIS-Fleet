@@ -252,7 +252,7 @@ function Shell({ title, children, back, portalLink = false }) {
           <div className="flex min-w-0 items-center gap-3">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
-              <IbisLogo className="h-10 w-[210px] sm:w-[245px]" />
+              <IbisLogo className="h-10 w-[155px] sm:w-[245px]" />
             </button>
           </div>
           <div className="hidden items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 sm:flex">
@@ -262,7 +262,7 @@ function Shell({ title, children, back, portalLink = false }) {
           <nav className="flex shrink-0 items-center gap-2">
             <Link className="rounded-lg border border-slate-500/50 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:text-sm" to="/">Home</Link>
             <Link className="rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Your Car or Bike</Link>
-            {portalLink && <Link className="rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:text-sm" to="/driver-portal">Driver Portal</Link>}
+            {portalLink && <Link className="hidden rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:inline-flex sm:text-sm" to="/driver-portal">Driver Portal</Link>}
           </nav>
         </div>
       </header>
@@ -343,8 +343,52 @@ function ListVehiclePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [vehiclePhoto, setVehiclePhoto] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview)
+    }
+  }, [photoPreview])
+
+  function changeOwnerType(event) {
+    const nextOwnerType = event.target.value
+    setOwnerType(nextOwnerType)
+    if (nextOwnerType === 'Private Motorbike Owner') {
+      setForm((current) => ({
+        ...current,
+        vehicle_category: 'Motorbike',
+        make_model_year: current.make_model_year.trim() ? current.make_model_year : 'Haojue 115 / Boxer BM150 2024',
+      }))
+    } else if (nextOwnerType === 'Private Car Owner') {
+      setForm((current) => ({
+        ...current,
+        vehicle_category: 'Compact Car',
+        make_model_year: current.make_model_year.trim() ? current.make_model_year : 'Toyota Vitz 2021',
+      }))
+    }
+  }
+
+  function chooseVehiclePhoto(event) {
+    const file = event.target.files?.[0]
+    if (!file) {
+      setVehiclePhoto(null)
+      setPhotoPreview('')
+      return
+    }
+    if (!file.type.startsWith('image/')) {
+      event.target.value = ''
+      setVehiclePhoto(null)
+      setPhotoPreview('')
+      setError('Choose a valid image file for the vehicle photo.')
+      return
+    }
+    setError('')
+    setVehiclePhoto(file)
+    setPhotoPreview(URL.createObjectURL(file))
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -359,7 +403,7 @@ function ListVehiclePage() {
     }
     setBusy(true)
     try {
-      const { error: submitError } = await supabase.rpc('submit_owner_vehicle', {
+      const { data: vehicleId, error: submitError } = await supabase.rpc('submit_owner_vehicle', {
         p_owner_type: ownerType,
         p_dealer_name: form.dealer_name.trim(),
         p_dealer_phone: form.dealer_phone.trim(),
@@ -374,6 +418,20 @@ function ListVehiclePage() {
         p_insurance_gps_terms: form.insurance_gps_terms.trim(),
       })
       if (submitError) throw submitError
+      if (vehiclePhoto && vehicleId) {
+        const compressedPhoto = await compressImage(vehiclePhoto)
+        const photoPath = `${vehicleId}/${crypto.randomUUID()}.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from(VEHICLE_PHOTO_BUCKET)
+          .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+        if (uploadError) throw new Error(`Vehicle submitted, but the photo could not be uploaded: ${uploadError.message}`)
+        const photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+        const { error: photoUpdateError } = await supabase
+          .from('vehicles')
+          .update({ photo_url: photoUrl })
+          .eq('id', vehicleId)
+        if (photoUpdateError) throw new Error(`Vehicle submitted, but the photo could not be linked: ${photoUpdateError.message}`)
+      }
       setSubmitted(true)
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'The vehicle could not be submitted.')
@@ -411,7 +469,7 @@ function ListVehiclePage() {
             ) : (
               <form className="mt-7 grid gap-4 md:grid-cols-2" onSubmit={submit}>
                 <Field label="Owner / Dealer Category">
-                  <select className={inputClass} value={ownerType} onChange={(event) => setOwnerType(event.target.value)}>
+                  <select className={inputClass} value={ownerType} onChange={changeOwnerType}>
                     <option>Private Car Owner</option>
                     <option>Private Motorbike Owner</option>
                     <option>Commercial Dealership</option>
@@ -442,9 +500,32 @@ function ListVehiclePage() {
                 <Field label="Make, Model & Year">
                   <input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} placeholder="Toyota Vitz 2021" required />
                 </Field>
-                <Field label="Specs Summary">
-                  <textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, transmission, range, fuel economy and key features" />
-                </Field>
+                <div className="md:col-span-2">
+                  <span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {STANDARD_FLEET_CATALOG
+                      .filter((model) => model.category === form.vehicle_category)
+                      .map((model) => (
+                        <button
+                          key={model.name}
+                          type="button"
+                          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                          onClick={() => setForm((current) => ({
+                            ...current,
+                            make_model_year: current.make_model_year.trim() ? current.make_model_year : `${model.name} 2024`,
+                            specs_summary: model.specs,
+                          }))}
+                        >
+                          {model.name}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+                <div className="md:col-span-2">
+                  <Field label="Specs Summary">
+                    <textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, transmission, range, fuel economy and key features" />
+                  </Field>
+                </div>
                 <Field label="Base Deposit (GHS)">
                   <input className={inputClass} type="number" min="0" step="0.01" value={form.base_deposit} onChange={update('base_deposit')} required />
                 </Field>
@@ -454,17 +535,27 @@ function ListVehiclePage() {
                 <Field label="Contract Duration (Months)">
                   <input className={inputClass} type="number" min="1" value={form.contract_months} onChange={update('contract_months')} required />
                 </Field>
-                <Field label="Insurance & GPS Terms">
-                  <textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required />
-                </Field>
+                <div className="md:col-span-2">
+                  <Field label="Insurance & GPS Terms">
+                    <textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required />
+                  </Field>
+                </div>
+                <div className="md:col-span-2">
+                  <Field label="Vehicle Photo (Optional)">
+                    <input key={vehiclePhoto?.name || 'owner-vehicle-photo'} className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" onChange={chooseVehiclePhoto} />
+                    {photoPreview && <img className="mt-3 h-32 w-full rounded-xl border border-slate-600 object-cover" src={photoPreview} alt="Owner vehicle photo preview" />}
+                  </Field>
+                </div>
                 <label className="md:col-span-2 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-slate-200">
-                  <input className="mt-1 h-4 w-4 shrink-0 accent-amber-500" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                  <input className="sr-only" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${confirmed ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}>
+                    <Check size={14} aria-hidden="true" />
+                  </span>
                   <span>I confirm I own or am authorized to list this vehicle, my ownership documents are ready for review, it is commercially insurable, and it is ready for GPS/commercial fleet tracking.</span>
                 </label>
                 {error && <div className="md:col-span-2"><Notice error>{error}</Notice></div>}
                 <div className="flex flex-wrap gap-3 md:col-span-2">
                   <button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Vehicle for Review'}</button>
-                  <a className={`${secondaryButtonClass} border-green-500/40 text-green-200`} href={whatsappUrl} target="_blank" rel="noreferrer"><Phone size={16} />WhatsApp 059 286 7978</a>
                 </div>
               </form>
             )}
@@ -1197,7 +1288,7 @@ function ApplyPage() {
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
                       <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
                       <p className="mt-3 text-sm leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized and stored privately.</p>
-                      {photoPreview && <div className="mt-3 flex items-center gap-3"><img className="h-28 w-28 rounded-full border-4 border-amber-400 object-cover shadow-lg" src={photoPreview} alt="Ghana Card front preview" /><span className="text-sm font-bold text-slate-700">Ghana Card preview — confirm it is readable</span></div>}
+                      {photoPreview && <div className="mt-3 flex items-center gap-3"><img className="h-28 w-44 rounded-xl border-2 border-amber-400 object-cover shadow-lg" src={photoPreview} alt="Ghana Card front preview" /><span className="text-sm font-bold text-slate-700">Ghana Card preview — confirm it is readable</span></div>}
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
                   </Field>
@@ -1252,7 +1343,7 @@ function ApplyPage() {
                 </section>}
                 <fieldset className="mt-5">
                   <legend className="text-sm font-semibold text-slateink">Preferred Remittance Schedule</legend>
-                  <div className="mt-2 grid grid-cols-3 gap-3">{paymentChoices.map((item) => {
+                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">{paymentChoices.map((item) => {
                     const PaymentIcon = item === 'Daily' ? Sun : item === 'Weekly' ? CalendarDays : Calendar
                     const selected = form.payment_preference === item
                     return <label key={item} className={`group flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 text-sm font-semibold transition-all focus-within:ring-4 focus-within:ring-amber-500/25 ${selected ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-lg shadow-amber-500/10' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'}`}>
@@ -1650,7 +1741,7 @@ function DriverPortalPage() {
           <div className="h-1 bg-gradient-to-r from-amber-700 via-amber-400 to-yellow-200" />
           <div className="p-6 sm:p-8">
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/10 text-amber-300"><LockKeyhole /></div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Ibis Mobility & Fleet Services Services</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Ibis Mobility & Fleet Services</p>
             <h1 className="mt-2 text-2xl font-bold text-white">Driver Portal</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your application and placement progress at any time.</p>
             <form className="mt-6 space-y-4" onSubmit={logIn}>
@@ -1663,6 +1754,17 @@ function DriverPortalPage() {
             <p className="mt-5 text-center text-sm text-slate-400">New to Ibis Mobility & Fleet Services? <Link className="font-semibold text-amber-300 hover:underline" to="/apply">Apply here</Link></p>
           </div>
         </section>
+        <a
+          className="mx-auto mt-8 flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl sm:p-6"
+          href="https://wa.me/233592867978?text=Hello%20Ibis%20Mobility%20%26%20Fleet%20Services"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="WhatsApp Ibis Mobility & Fleet Services Weija Operations Desk"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
+          <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility &amp; Fleet Services — Weija Operations Desk</span>
+          <span className="block text-base font-bold leading-relaxed">059 286 7978</span>
+        </a>
       </main>
     </Shell>
   }
@@ -1719,7 +1821,7 @@ function DriverPortalPage() {
             <div className="mt-4">
               {verified
                 ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />Ibis Mobility & Fleet Services VERIFIED DRIVER</span>
-                : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-amber-300/50 bg-amber-400/10 text-amber-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
+                : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-slate-400/60 bg-slate-800 text-slate-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
             </div>
           </div>
           <button type="button" className={`${secondaryButtonClass} shrink-0 self-center sm:self-start`} onClick={logOut}><LogOut size={16} />Log Out</button>
@@ -1802,7 +1904,7 @@ function DriverPortalPage() {
               <span>Camera location name</span>
               <input className={inputClass} value={cameraName} onChange={(event) => setCameraName(event.target.value)} maxLength={120} placeholder="e.g. Weija Junction" />
             </label>
-            <button type="button" className={`${buttonClass} self-end`} onClick={reportCamera} disabled={!canPinCamera || reportingCamera}>
+            <button type="button" className={`${buttonClass} w-full self-end sm:w-auto`} onClick={reportCamera} disabled={!canPinCamera || reportingCamera}>
               <MapPin size={16} aria-hidden="true" />{reportingCamera ? 'Pinning…' : 'Pin New Camera Here (400m Radar)'}
             </button>
           </div>
@@ -2369,7 +2471,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           driver.created_at
         ])
       ]
-      downloadCsv(`ibis-fleet-drivers-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+      downloadCsv(`ibis-mobility-drivers-${new Date().toISOString().slice(0, 10)}.csv`, rows)
     } catch (exportError) {
       setError(exportError instanceof Error ? `Driver CSV export failed: ${exportError.message}` : 'Driver CSV export failed.')
     }
@@ -2797,7 +2899,8 @@ const newVehicle = {
   lot_name: '', lot_location: '', dealer_phone: '', car_model: '', car_year: '', plate_or_chassis: '',
   dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '',
   weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available',
-  insurance_tracker_terms: '', vehicle_category: 'Compact Car', condition: 'Slightly Used', specs_summary: ''
+  insurance_tracker_terms: '', vehicle_category: 'Compact Car', condition: 'Slightly Used', specs_summary: '',
+  owner_type: 'Commercial Dealership'
 }
 
 function Inventory({ vehicles, onRefresh, onDelete }) {
@@ -2979,7 +3082,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       insurance_tracker_terms: vehicle.insurance_tracker_terms || '',
       vehicle_category: vehicle.vehicle_category || 'Compact Car',
       condition: vehicle.condition || 'Slightly Used',
-      specs_summary: vehicle.specs_summary || ''
+      specs_summary: vehicle.specs_summary || '',
+      owner_type: vehicle.owner_type || 'Commercial Dealership'
     })
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
@@ -3196,6 +3300,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
         <Field label="Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select location</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></Field>
         <Field label="Dealer Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
+        <Field label="Owner / Dealer Category"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Commercial Dealership</option><option>Private Car Owner</option><option>Private Motorbike Owner</option></select></Field>
         <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
         <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
         <Field label="Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Slightly Used</option><option>Brand New</option></select></Field>
@@ -3205,9 +3310,11 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
             {STANDARD_FLEET_CATALOG.map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, car_model: model.name, vehicle_category: model.category, condition: current.condition, specs_summary: model.specs }))}>{model.name}</button>)}
           </div>
         </div>
-        <Field label="Engine / Battery & Specs Summary">
-          <textarea className={`${inputClass} min-h-20 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, range/fuel economy, transmission and features" />
-        </Field>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Field label="Engine / Battery & Specs Summary">
+            <textarea className={`${inputClass} min-h-20 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, range/fuel economy, transmission and features" />
+          </Field>
+        </div>
         <Field label="Car Year"><input className={inputClass} type="number" min="1900" max="2100" value={form.car_year} onChange={update('car_year')} required /></Field>
         <Field label="Plate or Chassis"><input className={inputClass} value={form.plate_or_chassis} onChange={update('plate_or_chassis')} required /></Field>
         <Field label="Dealer Cash Price (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_cash_price} onChange={update('dealer_cash_price')} required /></Field>
@@ -3215,14 +3322,16 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         <Field label="Initial Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.initial_deposit} onChange={update('initial_deposit')} /></Field>
         <Field label="Transmission"><select className={inputClass} value={form.transmission} onChange={update('transmission')}><option>Automatic</option><option>Manual</option></select></Field>
         <Field label="Vehicle Status"><select className={inputClass} value={form.status} onChange={update('status')}>{vehicleFormStatuses.map((status) => <option key={status}>{status}</option>)}</select></Field>
-        <Field label="Insurance & GPS Tracker Terms">
-          <input className={inputClass} list="insurance-tracker-term-presets" value={form.insurance_tracker_terms} onChange={update('insurance_tracker_terms')} placeholder="Choose a preset or enter custom terms" />
-          <datalist id="insurance-tracker-term-presets">
-            <option value="Driver pays Insurance + GPS upfront" />
-            <option value="GPS included; Driver pays Insurance" />
-            <option value="All-in bundled in Deposit" />
-          </datalist>
-        </Field>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Field label="Insurance & GPS Tracker Terms">
+            <input className={inputClass} list="insurance-tracker-term-presets" value={form.insurance_tracker_terms} onChange={update('insurance_tracker_terms')} placeholder="Choose a preset or enter custom terms" />
+            <datalist id="insurance-tracker-term-presets">
+              <option value="Driver pays Insurance + GPS upfront" />
+              <option value="GPS included; Driver pays Insurance" />
+              <option value="All-in bundled in Deposit" />
+            </datalist>
+          </Field>
+        </div>
         <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
         <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
         <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
@@ -3231,7 +3340,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
           {photoPreview && <img className="mt-2 h-24 w-full rounded-lg border border-slate-200 object-cover" src={photoPreview} alt="Vehicle photo preview" />}
           {currentPhotoUrl && !vehiclePhoto && <p className="mt-1 text-xs text-slate-500">Choose a new photo to replace the current one.</p>}
         </Field>
-        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-slate-900 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-3 gap-3 text-sm"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
+        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-slate-900 p-4 sm:col-span-2 lg:col-span-3"><h3 className="font-bold text-navy">Live Driver All-In Rates</h3><div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3"><div>Daily<strong className="mt-1 block text-lg">GHS {money(daily)}</strong></div><div>Weekly<strong className="mt-1 block text-lg">GHS {money(weekly)}</strong></div><div>Monthly<strong className="mt-1 block text-lg">GHS {money(monthly)}</strong></div></div></div>
         {error && <div className="sm:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
         {warning && <div className="sm:col-span-2 lg:col-span-3"><Notice>{warning}</Notice></div>}
         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
@@ -3334,7 +3443,7 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
           <div className="min-w-0">
             <h3 className="break-words font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span></div>
+            <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-900">{vehicle.owner_type || 'Commercial Dealership'}</span><span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span></div>
             {vehicle.specs_summary && <p className="mt-2 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
             {vehicle.insurance_tracker_terms && <p className="mt-2 break-words text-xs font-medium text-amber-700">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
@@ -3376,7 +3485,7 @@ function ShowcaseLauncher({ navigate }) {
       setBusy(false)
     }
   }
-  return <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-navy">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-600">Set or replace the shared Dealer Showcase PIN. Dealers enter it to view verified driver profiles; the PIN is stored as a hash in Supabase.</p><div className="mt-5 max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5`} onClick={launch} disabled={busy}><LockKeyhole size={18} />{busy ? 'Saving PIN…' : 'Save PIN & Launch Dealer Showcase'}</button></section>
+  return <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-navy">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-600">Set or replace the shared Dealer Showcase PIN. Dealers enter it to view verified driver profiles; the PIN is stored as a hash in Supabase.</p><div className="mt-5 max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full sm:w-auto`} onClick={launch} disabled={busy}><LockKeyhole size={18} />{busy ? 'Saving PIN…' : 'Save PIN & Launch Dealer Showcase'}</button></section>
 }
 
 function DealerPage() {
@@ -3520,7 +3629,7 @@ function AgreementModal({ driver, onClose }) {
         </div>
         <div ref={card} id="placement-receipt" className="space-y-5 rounded-xl border border-amber-300 bg-white p-5 text-slate-900 shadow-lg">
           <header className="border-b-2 border-amber-400 pb-4">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Ibis Mobility & Fleet Services Services · Placement Receipt</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Ibis Mobility & Fleet Services · Placement Receipt</p>
             <h3 className="mt-1 text-xl font-bold text-navy">Driver Placement &amp; Handover</h3>
             <p className="mt-2 break-all text-xs font-semibold text-slate-600">Reference: {receiptMetadata.reference || 'Generated on download'}</p>
             <p className="mt-1 text-xs text-slate-600">Issued: {receiptMetadata.issuedAt || 'Generated on download'}</p>
