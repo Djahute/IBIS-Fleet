@@ -18,6 +18,19 @@ const GREATER_ACCRA_ZONES = {
 }
 const GREATER_ACCRA_LOCATIONS = Object.values(GREATER_ACCRA_ZONES).flat()
 const areas = GREATER_ACCRA_LOCATIONS
+const DIASPORA_COUNTRIES = {
+  'United Kingdom (+44)': { dial: '+44', postal: 'UK Postcode (e.g., CR0 1YB)', phone: '+44 7700 900077', note: 'Remote digital sign-off is accepted; DVLA Form C should remain with the Ghana caretaker.' },
+  'United States (+1)': { dial: '+1', postal: 'State & ZIP Code (e.g., NY 10001)', phone: '+1 (555) 234-5678', note: 'Remote digital sign-off is accepted; DVLA Form C and key custody should remain with the Ghana caretaker.' },
+  'Canada (+1)': { dial: '+1', postal: 'Province & Postal Code (e.g., ON M5V 2T6)', phone: '+1 (416) 555-0199', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and inspection authority.' },
+  'Germany (+49)': { dial: '+49', postal: 'PLZ / Postal Code & City', phone: '+49 151 23456789', note: 'EU/UK-style remote sign-off is accepted; the Ghana caretaker holds DVLA Form C for operations.' },
+  'Netherlands (+31)': { dial: '+31', postal: 'Postcode & City', phone: '+31 6 12345678', note: 'Remote digital sign-off is accepted; DVLA Form C remains with the designated Ghana caretaker.' },
+  'Italy (+39)': { dial: '+39', postal: 'CAP / Postal Code & City', phone: '+39 320 1234567', note: 'Remote digital sign-off is accepted; the Ghana caretaker should hold DVLA Form C and custody documents.' },
+  'France (+33)': { dial: '+33', postal: 'Code Postal & City', phone: '+33 6 12 34 56 78', note: 'EU/UK-style remote sign-off is accepted; the Ghana caretaker holds DVLA Form C for operations.' },
+  'United Arab Emirates (+971)': { dial: '+971', postal: 'Emirate & P.O. Box', phone: '+971 50 123 4567', note: 'Remote digital sign-off is accepted; confirm the Ghana caretaker has DVLA Form C and inspection access.' },
+  'South Africa (+27)': { dial: '+27', postal: 'Province & Postal Code', phone: '+27 82 123 4567', note: 'Remote digital sign-off is accepted; DVLA Form C remains with the Ghana caretaker.' },
+  'Australia (+61)': { dial: '+61', postal: 'State & Postcode', phone: '+61 412 345 678', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and custody documents.' },
+  'Other Overseas Country': { dial: '+', postal: 'Postal / ZIP Code & City', phone: '+<country code> ...', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and inspection authority.' }
+}
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
 const paymentChoices = ['Daily', 'Weekly', 'Monthly']
 const locations = GREATER_ACCRA_LOCATIONS
@@ -599,6 +612,7 @@ function ListVehiclePage() {
     base_weekly_rate: '', contract_months: '24', insurance_gps_terms: 'GPS tracking and comprehensive commercial insurance required',
     owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
     diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+    diaspora_owner_name: '', diaspora_owner_phone: '', diaspora_owner_email: '', diaspora_postal_code: '',
     has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
     inspection_lat: null, inspection_lng: null, google_maps_url: ''
   })
@@ -701,7 +715,11 @@ function ListVehiclePage() {
         p_has_gps_tracker: form.has_gps_tracker,
         p_inspection_lat: form.inspection_lat,
         p_inspection_lng: form.inspection_lng,
-        p_google_maps_url: form.google_maps_url
+        p_google_maps_url: form.google_maps_url,
+        p_diaspora_owner_name: form.diaspora_owner_name,
+        p_diaspora_owner_phone: form.diaspora_owner_phone,
+        p_diaspora_owner_email: form.diaspora_owner_email,
+        p_diaspora_postal_code: form.diaspora_postal_code
       })
       if (submitError) throw submitError
       if (vehiclePhoto && vehicleId) {
@@ -724,6 +742,7 @@ function ListVehiclePage() {
   const isGhanaTrack = ownerTrack === 'Private Car Owner (Ghana)' || ownerTrack === 'Private Motorbike Owner (Ghana)'
   const isDiaspora = ownerTrack === 'Diaspora / Overseas Vehicle Owner'
   const isDealer = ownerTrack === 'Commercial Dealership / Lot'
+  const diasporaCountry = DIASPORA_COUNTRIES[form.diaspora_country]
 
   return (
     <Shell title="Vehicle Intake" portalLink>
@@ -768,14 +787,28 @@ function ListVehiclePage() {
                     )}
                     {isDiaspora && (
                       <>
-                        <Field label="Owner Full Name"><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
-                        <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} required /></Field>
-                        <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} required><option value="">Select country</option>{['UK','USA','Canada','Germany','Netherlands','Other'].map((country) => <option key={country}>{country}</option>)}</select></Field>
-                        <Field label="International WhatsApp Number"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} placeholder="+44 ..." required /></Field>
-                        <div className="md:col-span-2"><Field label="Overseas Residential Home Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} required /></Field></div>
-                        <Field label="Local Caretaker / Custodian Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} required /></Field>
-                        <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} required /></Field>
-                        <Field label="Accra Compound / Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                        <div className="md:col-span-2 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4 sm:p-5">
+                          <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">1. Diaspora Owner Details</p>
+                          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Field label="Diaspora Owner Full Name"><input className={inputClass} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} required /></Field>
+                            <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} required><option value="">Select country</option>{Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}</select></Field>
+                            <Field label={`Overseas WhatsApp / Mobile${diasporaCountry ? ` (${diasporaCountry.dial})` : ''}`}><input className={inputClass} type="tel" value={form.diaspora_owner_phone} onChange={update('diaspora_owner_phone')} placeholder={diasporaCountry?.phone || '+<country code> ...'} required /></Field>
+                            <Field label="Owner Email Address"><input className={inputClass} type="email" value={form.diaspora_owner_email} onChange={update('diaspora_owner_email')} placeholder="owner@example.com" required /></Field>
+                            <Field label="Ghana Card OR Passport No."><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} required /></Field>
+                            <Field label={diasporaCountry?.postal || 'Postal / ZIP Code & City'}><input className={inputClass} value={form.diaspora_postal_code} onChange={update('diaspora_postal_code')} placeholder={diasporaCountry?.postal || 'Enter postal or ZIP details'} required /></Field>
+                            <div className="md:col-span-2"><Field label="Overseas Street Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} required /></Field></div>
+                            {diasporaCountry && <div className="md:col-span-2 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-3 text-sm leading-relaxed text-cyan-100"><span className="font-bold">Documentation note:</span> {diasporaCountry.note}</div>}
+                          </div>
+                        </div>
+                        <div className="md:col-span-2 rounded-2xl border border-amber-400/30 bg-slate-900/50 p-4 sm:p-5">
+                          <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">2. Local Caretaker in Ghana</p>
+                          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} required /></Field>
+                            <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} placeholder="059 286 7978" required /></Field>
+                            <Field label="Accra Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                            <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>
+                          </div>
+                        </div>
                       </>
                     )}
                     {isDealer && (
@@ -787,7 +820,7 @@ function ListVehiclePage() {
                       </>
                     )}
                     {!isDealer && <Field label="Greater Accra Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>}
-                    <Field label={isDealer ? 'GhanaPostGPS Address' : 'GhanaPostGPS Digital Address'}><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>
+                    {!isDiaspora && <Field label={isDealer ? 'GhanaPostGPS Address' : 'GhanaPostGPS Digital Address'}><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>}
                     <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}>{presetCategories().map((category) => <option key={category}>{category}</option>)}</select></Field>
                     <Field label="Vehicle Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Brand New</option><option>Slightly Used</option></select></Field>
                     <Field label="Make, Model & Year"><input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} required /></Field>
@@ -3173,6 +3206,7 @@ const newVehicle = {
   owner_type: 'Commercial Dealership / Lot',
   owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
   diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+  diaspora_owner_name: '', diaspora_owner_phone: '', diaspora_owner_email: '', diaspora_postal_code: '',
   has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
   inspection_lat: '', inspection_lng: '', google_maps_url: ''
 }
@@ -3371,7 +3405,11 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       has_gps_tracker: Boolean(vehicle.has_gps_tracker),
       inspection_lat: vehicle.inspection_lat ?? '',
       inspection_lng: vehicle.inspection_lng ?? '',
-      google_maps_url: vehicle.google_maps_url || ''
+      google_maps_url: vehicle.google_maps_url || '',
+      diaspora_owner_name: vehicle.diaspora_owner_name || '',
+      diaspora_owner_phone: vehicle.diaspora_owner_phone || '',
+      diaspora_owner_email: vehicle.diaspora_owner_email || '',
+      diaspora_postal_code: vehicle.diaspora_postal_code || ''
     })
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
@@ -3567,6 +3605,28 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
                 {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 text-xs break-words text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
                 {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
                 {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
+                  <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
+                    <p className="font-bold text-amber-900">Diaspora Owner</p>
+                    <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
+                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                    {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
+                    {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
+                    {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
+                    {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                  </div>
+                )}
+                {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
+                  <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
+                    <p className="font-bold text-amber-900">Diaspora Owner</p>
+                    <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
+                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                    {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
+                    {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
+                    {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
+                    {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {vehicle.has_form_c && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">DVLA / Form C</span>}
                   {vehicle.has_commercial_insurance && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Commercial Insurance</span>}
@@ -3600,17 +3660,38 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         <Field label="Owner / Dealer Category"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Private Car Owner (Ghana)</option><option>Private Motorbike Owner (Ghana)</option><option>Diaspora / Overseas Vehicle Owner</option><option>Commercial Dealership / Lot</option></select></Field>
         {form.owner_type.includes('Diaspora') ? (
           <>
-            <Field label="Diaspora Country"><input className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} /></Field>
-            <div className="sm:col-span-2 lg:col-span-3"><Field label="Overseas Home Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} /></Field></div>
-            <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} /></Field>
-            <Field label="Local Caretaker Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} /></Field>
+            <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-amber-400/30 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-700">1. Diaspora Owner Details</p>
+              {(() => {
+                const countryConfig = DIASPORA_COUNTRIES[form.diaspora_country]
+                return <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <Field label="Diaspora Owner Full Name"><input className={inputClass} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} /></Field>
+                  <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')}><option value="">Select country</option>{Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}</select></Field>
+                  <Field label={countryConfig ? `Overseas WhatsApp / Mobile (${countryConfig.dial})` : 'Overseas WhatsApp / Mobile'}><input className={inputClass} type="tel" value={form.diaspora_owner_phone} onChange={update('diaspora_owner_phone')} placeholder={countryConfig?.phone || '+<country code> ...'} /></Field>
+                  <Field label="Owner Email Address"><input className={inputClass} type="email" value={form.diaspora_owner_email} onChange={update('diaspora_owner_email')} /></Field>
+                  <Field label="Ghana Card OR Passport No."><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} /></Field>
+                  <Field label={countryConfig?.postal || 'Postal / ZIP Code & City'}><input className={inputClass} value={form.diaspora_postal_code} onChange={update('diaspora_postal_code')} /></Field>
+                  <div className="sm:col-span-2 lg:col-span-3"><Field label="Overseas Street Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} /></Field></div>
+                  {countryConfig && <p className="sm:col-span-2 lg:col-span-3 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-800"><strong>Documentation note:</strong> {countryConfig.note}</p>}
+                </div>
+              })()}
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-amber-400/30 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-700">2. Local Caretaker in Ghana</p>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} /></Field>
+                <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} placeholder="059 286 7978" /></Field>
+                <Field label="Accra Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')}><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                <div className="sm:col-span-2 lg:col-span-3"><Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field></div>
+              </div>
+            </div>
           </>
         ) : (
           <div className="sm:col-span-2 lg:col-span-3"><Field label={form.owner_type.includes('Motorbike') ? 'Residential Home Address / Bike Custody Address' : 'Residential Home Address / Dealership Address'}><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} /></Field></div>
         )}
-        <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} /></Field>
+        {!form.owner_type.includes('Diaspora') && <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} /></Field>}
         <Field label="Plate / Chassis No."><input className={inputClass} value={form.plate_number} onChange={update('plate_number')} /></Field>
-        <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} /></Field>
+        {!form.owner_type.includes('Diaspora') && <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} /></Field>}
         <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
         <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
         <Field label="Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Slightly Used</option><option>Brand New</option></select></Field>
