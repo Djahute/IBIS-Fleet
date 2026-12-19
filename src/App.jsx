@@ -4,7 +4,7 @@ import SignatureCanvas from 'react-signature-canvas'
 import {
   ArrowLeft, BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
   CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
-  ShieldCheck, Star, Sun, Trash2, UserRound, X
+  ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
 import IbisLogo from './IbisLogo'
@@ -645,15 +645,29 @@ function ApplyPage() {
                         onClick={() => chooseVehicle(vehicle)}
                       >
                         {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
-                        <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
-                        <h2 className="mt-4 pr-5 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
-                        <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full bg-cyan-400/15 px-2.5 py-1 text-sm font-bold text-cyan-100">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2.5 py-1 text-sm font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
-                        {vehicle.specs_summary && <p className="mt-3 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
-                        {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-3 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
-                        <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
-                        <p className="text-sm leading-relaxed text-slate-200">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
-                        <p className="mt-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
-                        {vehicle.insurance_tracker_terms && <p className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-[10px] leading-snug text-amber-100 sm:text-xs"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
+                        {vehicle.photo_url
+                          ? <>
+                              <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
+                              <h2 className="mt-4 pr-5 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
+                              <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full bg-cyan-400/15 px-2.5 py-1 text-sm font-bold text-cyan-100">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2.5 py-1 text-sm font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
+                              {vehicle.specs_summary && <p className="mt-3 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
+                              {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-3 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
+                              <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
+                              <p className="text-sm leading-relaxed text-slate-200">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
+                              <p className="mt-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
+                              {vehicle.insurance_tracker_terms && <p className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-sm leading-relaxed text-amber-100"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
+                            </>
+                          : <div className="grid w-full grid-cols-[56px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[64px_minmax(0,1fr)]">
+                              <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300 sm:h-16 sm:w-16"><CarFront size={30} aria-hidden="true" /></span>
+                              <div className="min-w-0">
+                                <h2 className="pr-6 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
+                                <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full bg-amber-400 px-2.5 py-1 text-sm font-bold text-slate-950">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2.5 py-1 text-sm font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
+                              </div>
+                              {vehicle.specs_summary && <p className="col-span-2 mt-1 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
+                              {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="col-span-2 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
+                              <p className="col-span-2 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week · GHS {money(vehicle.driver_monthly_rate)} / Month</p>
+                              <p className="col-span-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
+                            </div>}
                       </button>
                     )
                   })}
@@ -796,9 +810,12 @@ function ApplyPage() {
                     </label>
                   })}</div>
                 </fieldset>
-                <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 text-sm leading-relaxed text-slateink transition focus-within:ring-4 focus-within:ring-amber-100">
-                  <input className="mt-1 h-4 w-4 shrink-0 accent-amber-700" type="checkbox" checked={nameConfirmed} onChange={(event) => setNameConfirmed(event.target.checked)} required />
-                  <span className="font-medium">I confirm that the Full Name entered above matches my physical Ghana Card exactly. Applications with mismatched details will be declined.</span>
+                <label className={`mt-5 flex cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 text-sm leading-relaxed transition focus-within:ring-4 focus-within:ring-amber-300/40 ${nameConfirmed ? 'border-amber-400 bg-amber-400/10 text-slate-100' : 'border-amber-400/60 bg-slate-900/60 text-slate-200 hover:border-amber-400'}`}>
+                  <input className="sr-only" type="checkbox" checked={nameConfirmed} onChange={(event) => setNameConfirmed(event.target.checked)} required />
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 ${nameConfirmed ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-800 text-transparent'}`}>
+                    <Check size={18} aria-hidden="true" />
+                  </span>
+                  <span className="font-semibold">I confirm that the Full Name entered above matches my physical Ghana Card exactly. Applications with mismatched details will be declined.</span>
                 </label>
                 <div className="mt-5 space-y-3">
                   <GateQuestion
@@ -852,15 +869,21 @@ function ApplyPage() {
             </section>
           </form>
         )}
-        <footer className="mt-6 flex justify-center">
+        <footer className="mt-8">
           <a
-            className="inline-flex items-center justify-center rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 transition-colors hover:bg-green-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-300/50"
+            className="flex w-full items-center gap-4 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-4 text-left text-white shadow-xl shadow-green-950/20 transition hover:border-green-300/70 hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/30 sm:p-5"
             href={APPLY_SUPPORT_WHATSAPP_URL}
             target="_blank"
             rel="noreferrer"
             aria-label="WhatsApp Support at 059 286 7978"
           >
-            WhatsApp Support (059 286 7978)
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
+              <span className="mt-1 block text-base font-bold leading-relaxed text-white">+233 59 286 7978 <span className="text-slate-300">(059 286 7978)</span></span>
+              <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
+            </span>
+            <ExternalLink size={18} className="shrink-0 text-green-300" aria-hidden="true" />
           </a>
         </footer>
       </main>
