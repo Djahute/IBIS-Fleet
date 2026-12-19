@@ -201,6 +201,40 @@ body {
 .app-shell input[type="radio"] {
   accent-color: #f59e0b;
 }
+.apply-page {
+  max-width: 64rem;
+}
+.apply-page h1,
+.apply-page h2,
+.apply-page h3 {
+  letter-spacing: -0.01em;
+}
+.apply-page p,
+.apply-page label,
+.apply-page dd,
+.apply-page dt,
+.apply-page legend {
+  line-height: 1.65;
+}
+.apply-page button,
+.apply-page input,
+.apply-page select,
+.apply-page textarea {
+  font-size: 0.875rem;
+}
+.apply-page [class*="text-[10px]"],
+.apply-page [class*="text-xs"] {
+  font-size: 0.875rem !important;
+  line-height: 1.65;
+}
+@media (min-width: 768px) {
+  .apply-page [class*="sm:text-lg"] {
+    font-size: 1.125rem !important;
+  }
+  .apply-page [class*="sm:text-base"] {
+    font-size: 1rem !important;
+  }
+}
 .app-shell .signature-canvas {
   border-color: #475569;
   background: #fff !important;

@@ -323,6 +323,13 @@ function ApplyPage() {
   const selectedCondition = selectedVehicle?.condition || selectedCatalogModel?.condition || vehicleCondition
   const motorbikeSelected = selectedCategory === 'Motorbike'
   const evSelected = selectedCategory === 'Electric Vehicle (EV)'
+  const anyAvailableLabel = fleetCategory === 'Compact Cars'
+    ? 'Any Available Compact Car'
+    : fleetCategory === 'Electric Vehicles (EV)'
+      ? 'Any Available Electric Vehicle (EV)'
+      : fleetCategory === 'Motorbikes (Work & Pay)'
+        ? 'Any Available Work & Pay Motorbike'
+        : 'Any Available Fleet Vehicle'
   const rejected = licenseGate === 'No' || guarantorGate === 'No'
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
@@ -478,6 +485,7 @@ function ApplyPage() {
     }
     if (!nameConfirmed) { setError('Confirm that the entered name matches your physical Ghana Card.'); return }
     if (!ghanaCardPhoto) { setPhotoError('Upload a clear photo of the front of your Ghana Card.'); return }
+    if (!profilePhoto) { setError('Upload a clear, live Driver Selfie / Profile Photo for KYC verification.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     submissionInProgress.current = true
     setBusy(true)
@@ -607,23 +615,23 @@ function ApplyPage() {
             </a>
           </section>
         ) : (
-          <form className="space-y-6" onSubmit={submit}>
+          <form className="apply-page space-y-6" onSubmit={submit}>
             <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Work &amp; Pay Vehicles</p>
-                <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
+                <h1 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {FLEET_CATEGORIES.map((category) => <button key={category} type="button" aria-pressed={fleetCategory === category} onClick={() => { setFleetCategory(category); setSelectedVehicleId(''); setSelectedCatalogModel(null) }} className={`rounded-xl px-3 py-2 text-xs font-bold transition ${fleetCategory === category ? 'bg-amber-400 text-slate-950' : 'border border-slate-600 bg-slate-800 text-slate-200 hover:border-amber-400'}`}>{category}</button>)}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-300">Condition:</span>
-                {FLEET_CONDITIONS.map((condition) => <button key={condition} type="button" aria-pressed={vehicleCondition === condition} onClick={() => { setVehicleCondition(condition); setSelectedCatalogModel((current) => current ? { ...current, condition } : current) }} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${vehicleCondition === condition ? 'bg-white text-slate-950' : 'border border-slate-600 text-slate-300'}`}>{condition}</button>)}
+                {FLEET_CONDITIONS.map((condition) => <button key={condition} type="button" aria-pressed={vehicleCondition === condition} onClick={() => { setVehicleCondition(condition); setSelectedCatalogModel((current) => current ? { ...current, condition } : current) }} className={`rounded-lg px-4 py-2 text-sm transition ${vehicleCondition === condition ? 'bg-amber-400 text-slate-950 font-bold shadow-md' : 'border border-slate-600 bg-slate-800/90 text-slate-100 hover:border-amber-400/60'}`}>{condition}</button>)}
               </div>
               {vehiclesLoading && <p className="mt-4 text-sm text-slate-300" role="status">Loading available vehicles…</p>}
               {vehiclesError && <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">{vehiclesError}</p>}
               {!vehiclesLoading && vehicles.filter((vehicle) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && (vehicle.vehicle_category || 'Compact Car') === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && vehicle.vehicle_category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && vehicle.vehicle_category === 'Motorbike')).filter((vehicle) => vehicle.condition ? vehicle.condition === vehicleCondition : vehicleCondition === 'Slightly Used').length > 0 && (
-                <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                   {vehicles.filter((vehicle) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && (vehicle.vehicle_category || 'Compact Car') === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && vehicle.vehicle_category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && vehicle.vehicle_category === 'Motorbike')).filter((vehicle) => vehicle.condition ? vehicle.condition === vehicleCondition : vehicleCondition === 'Slightly Used').map((vehicle) => {
                     const selected = String(vehicle.id) === selectedVehicleId
                     const summary = vehicleSummary(vehicle)
@@ -633,18 +641,18 @@ function ApplyPage() {
                         type="button"
                         aria-pressed={selected}
                         aria-label={`Choose ${summary}`}
-                        className={`relative flex h-full w-full flex-col rounded-2xl border p-3.5 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700/80 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
+                        className={`relative flex h-full w-full flex-col rounded-2xl border p-4 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700/80 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
                         onClick={() => chooseVehicle(vehicle)}
                       >
                         {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
                         <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
-                        <h2 className="mt-3 pr-5 text-sm font-bold leading-snug sm:text-base">{summary}</h2>
-                        <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-cyan-400/15 px-2 py-1 text-[10px] font-bold text-cyan-200">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2 py-1 text-[10px] font-bold text-slate-200">{vehicle.condition || 'Slightly Used'}</span></div>
-                        {vehicle.specs_summary && <p className="mt-2 text-[10px] leading-relaxed text-slate-300 sm:text-xs">{vehicle.specs_summary}</p>}
-                        {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-2 text-[11px] leading-snug text-slate-300 sm:text-xs">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
-                        <p className="mt-2 text-[11px] font-semibold leading-snug text-amber-300 sm:text-xs">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
-                        <p className="text-[11px] leading-snug text-slate-300 sm:text-xs">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
-                        <p className="mt-2 text-[11px] leading-snug text-slate-400 sm:text-xs">Contract: {vehicle.contract_duration_months} Months</p>
+                        <h2 className="mt-4 pr-5 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
+                        <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full bg-cyan-400/15 px-2.5 py-1 text-sm font-bold text-cyan-100">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-700 px-2.5 py-1 text-sm font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
+                        {vehicle.specs_summary && <p className="mt-3 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
+                        {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-3 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
+                        <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
+                        <p className="text-sm leading-relaxed text-slate-200">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
                         {vehicle.insurance_tracker_terms && <p className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-[10px] leading-snug text-amber-100 sm:text-xs"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
                       </button>
                     )
@@ -658,21 +666,21 @@ function ApplyPage() {
                 onClick={() => chooseVehicle(null)}
               >
                 <span>
-                  <span className="block text-sm font-bold sm:text-base">Any Available Compact Vehicle</span>
-                  <span className="mt-1 block text-xs text-slate-300 sm:text-sm">Match me with the fastest available unit</span>
+                  <span className="block text-base font-bold leading-relaxed sm:text-lg">{anyAvailableLabel}</span>
+                  <span className="mt-1 block text-sm leading-relaxed text-slate-300">Match me with the fastest available unit</span>
                 </span>
                 {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
               </button>
               <div className="mt-5">
-                <h2 className="text-sm font-bold text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
-                <p className="mt-1 text-xs text-slate-400">Rates &amp; Deposit Confirmed Upon Lot Match</p>
-                <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
+                <h2 className="text-base font-bold leading-relaxed text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                   {STANDARD_FLEET_CATALOG.filter((model) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && model?.category === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && model?.category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && model?.category === 'Motorbike')).map((model) => {
                     const selected = selectedCatalogModel?.name === model.name
-                    return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-3 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
-                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-white">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-xs text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="rounded-full border border-slate-600 px-2 py-1 text-[10px] font-bold text-slate-300">{vehicleCondition}</span></div>
-                      <p className="mt-2 text-xs leading-relaxed text-slate-300">{model?.specs || 'Specifications confirmed upon lot match.'}</p>
-                      <p className="mt-2 text-xs font-semibold text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
+                    return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-4 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-base font-bold leading-relaxed text-white sm:text-lg">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-sm leading-relaxed text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="rounded-full border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm font-bold text-slate-100">{vehicleCondition}</span></div>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-200">{model?.specs || 'Specifications confirmed upon lot match.'}</p>
+                      <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
                     </button>
                   })}
                 </div>
@@ -700,6 +708,10 @@ function ApplyPage() {
                 </div>
                 <div className="mb-6 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-slate-900/95 to-slate-800 p-4 text-sm font-semibold leading-relaxed text-amber-100">
                   GHS 0 Application Fee • Never pay anyone online • Onboarding deposits are paid only at the dealership after vehicle inspection.
+                </div>
+                <div className="mb-5 border-b border-slate-700 pb-3">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 2: Identity, Ghana Card &amp; Live Selfie</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">Use clear, recent photos and confirm both previews before submitting.</p>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="name" /></Field>
@@ -730,16 +742,16 @@ function ApplyPage() {
                   <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
                       <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
-                      <p className="mt-2 text-xs leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized to a maximum width of 800px and stored privately.</p>
-                      {photoPreview && <img className="mt-3 max-h-48 w-auto rounded-xl border border-slate-200 object-contain shadow-sm" src={photoPreview} alt="Ghana Card front preview" />}
+                      <p className="mt-3 text-sm leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized and stored privately.</p>
+                      {photoPreview && <div className="mt-3 flex items-center gap-3"><img className="h-28 w-28 rounded-full border-4 border-amber-400 object-cover shadow-lg" src={photoPreview} alt="Ghana Card front preview" /><span className="text-sm font-bold text-slate-700">Ghana Card preview — confirm it is readable</span></div>}
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
                   </Field>
-                  <Field label="Driver Selfie / Profile Photo (Optional)" icon={Camera}>
+                  <Field label="Driver Selfie / Profile Photo" icon={Camera}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
-                      <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="user" onChange={chooseProfilePhoto} />
-                      <p className="mt-2 text-xs leading-relaxed text-slate-500">Optional profile photo, resized to a maximum of 600px and stored in your public driver avatar.</p>
-                      {profilePhotoPreview && <img className="mt-3 h-24 w-24 rounded-full border-2 border-amber-400 object-cover shadow-sm" src={profilePhotoPreview} alt="Driver profile photo preview" />}
+                      <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="user" required onChange={chooseProfilePhoto} />
+                      <p className="mt-3 text-sm leading-relaxed text-slate-500">Required live selfie, resized for KYC and stored in your driver avatar.</p>
+                      {profilePhotoPreview && <div className="mt-3 flex items-center gap-3"><img className="h-28 w-28 rounded-full border-4 border-amber-400 object-cover shadow-lg" src={profilePhotoPreview} alt="Driver selfie profile preview" /><span className="text-sm font-bold text-slate-700">Selfie preview — face clearly visible</span></div>}
                     </div>
                   </Field>
                   <Field label={motorbikeSelected ? 'DVLA Motorbike License' : 'DVLA License Class'} icon={BadgeCheck}>
@@ -750,6 +762,10 @@ function ApplyPage() {
                   </Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
+                </div>
+                <div className="mt-7 mb-5 border-b border-slate-700 pb-3">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 3: Driving Experience &amp; Guarantors</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">Complete experience details and provide two credible guarantors.</p>
                 </div>
                 {motorbikeSelected && <section className="mt-5 rounded-2xl border border-amber-400/40 bg-amber-50 p-4 text-slateink">
                   <h3 className="font-bold text-navy">Work &amp; Pay Motorbike Program Rules</h3>
