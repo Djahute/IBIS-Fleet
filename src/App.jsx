@@ -219,7 +219,10 @@ function Shell({ title, children, back, portalLink = false }) {
             <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
             <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
           </div>
-          {portalLink && <Link className="shrink-0 rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:text-sm" to="/driver-portal">Driver Portal</Link>}
+          <nav className="flex shrink-0 items-center gap-2">
+            <Link className="rounded-lg border border-slate-500/50 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:text-sm" to="/">Home</Link>
+            {portalLink && <Link className="rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:text-sm" to="/driver-portal">Driver Portal</Link>}
+          </nav>
         </div>
       </header>
       {children}
@@ -280,22 +283,93 @@ function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onTog
   )
 }
 
+function WelcomeLanding() {
+  return (
+    <Shell title="Executive Ownership" portalLink>
+      <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
+        <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
+        <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-10 lg:p-14">
+          <div className="welcome-orbit mx-auto flex h-32 w-32 items-center justify-center rounded-full sm:h-40 sm:w-40">
+            <IbisLogo className="h-full w-full justify-center" />
+          </div>
+          <p className="mt-7 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
+          <h1 className="mx-auto mt-4 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">
+            Drive Toward Ownership.
+            <span className="mt-2 block text-amber-400">Turn Your Daily Hustle Into Permanent Asset Ownership.</span>
+          </h1>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            Build a serious work &amp; pay future with transparent vetting, inspected vehicles, and a clear path from application to handover.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link className={`${buttonClass} w-full sm:w-auto`} to="/apply">Start Work &amp; Pay Application <ChevronRight size={18} /></Link>
+            <Link className={`${secondaryButtonClass} w-full border-amber-400/40 text-amber-100 sm:w-auto`} to="/driver-portal">Track My Application (Driver Portal)</Link>
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-slate-700/80 p-5 sm:p-7">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">3-Step Ownership Roadmap</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            {[
+              ['1', 'Online Vetting & KYC', 'Identity, license, selfie, and guarantor verification.'],
+              ['2', 'Lot Inspection & Checks', 'Inspect the vehicle and complete police/guarantor checks.'],
+              ['3', 'Remit & Own', 'Follow approved terms, remit consistently, and own the asset.']
+            ].map(([step, title, detail]) => <article key={step} className="rounded-xl border border-slate-700 bg-slate-900/70 p-4">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 font-black text-slate-950">{step}</span>
+              <h2 className="mt-3 text-base font-bold text-white">{title}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail}</p>
+            </article>)}
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-slate-700/80 p-4 sm:p-5">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">What You Need Ready</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-semibold text-slate-100 sm:grid-cols-4">
+            {['Physical Ghana Card', 'Valid DVLA License', '2 Credible Guarantors', 'GHS 0 Online Fee'].map((item) => <span key={item} className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-3"><Check size={16} className="shrink-0 text-amber-400" />{item}</span>)}
+          </div>
+        </section>
+
+        <a className="mt-6 flex items-center gap-4 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-4 text-white shadow-xl sm:p-5" href={APPLY_SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
+            <span className="mt-1 block text-base font-bold leading-relaxed">+233 59 286 7978 (059 286 7978)</span>
+            <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
+          </span>
+          <ExternalLink size={18} className="shrink-0 text-green-300" />
+        </a>
+      </main>
+    </Shell>
+  )
+}
+
 function ApplyPage() {
-  const [licenseGate, setLicenseGate] = useState('')
-  const [guarantorGate, setGuarantorGate] = useState('')
-  const [fleetCategory, setFleetCategory] = useState('All Fleet')
-  const [vehicleCondition, setVehicleCondition] = useState('Slightly Used')
-  const [selectedCatalogModel, setSelectedCatalogModel] = useState(null)
-  const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(false)
-  const [evChargingReady, setEvChargingReady] = useState(false)
+  const APPLY_DRAFT_KEY = 'ibis-fleet-apply-draft-v1'
+  const loadApplyDraft = () => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(APPLY_DRAFT_KEY) || '{}')
+      return saved && typeof saved === 'object' ? saved : {}
+    } catch {
+      return {}
+    }
+  }
+  const initialDraft = loadApplyDraft()
+  const [licenseGate, setLicenseGate] = useState(initialDraft.licenseGate || '')
+  const [guarantorGate, setGuarantorGate] = useState(initialDraft.guarantorGate || '')
+  const [fleetCategory, setFleetCategory] = useState(initialDraft.fleetCategory || 'All Fleet')
+  const [vehicleCondition, setVehicleCondition] = useState(initialDraft.vehicleCondition || 'Slightly Used')
+  const [selectedCatalogModel, setSelectedCatalogModel] = useState(initialDraft.selectedCatalogModel || null)
+  const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(Boolean(initialDraft.motorbikeRulesAcknowledged))
+  const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
+  const [guidedStep, setGuidedStep] = useState(initialDraft.guidedStep || 1)
   const [form, setForm] = useState({
     full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
     guarantor_1_name: '', guarantor_1_phone: '', guarantor_1_relationship: '', guarantor_1_occupation: '',
-    guarantor_2_name: '', guarantor_2_phone: '', guarantor_2_relationship: '', guarantor_2_occupation: ''
+    guarantor_2_name: '', guarantor_2_phone: '', guarantor_2_relationship: '', guarantor_2_occupation: '',
+    ...(initialDraft.form && typeof initialDraft.form === 'object' ? initialDraft.form : {})
   })
   const [vehicles, setVehicles] = useState([])
-  const [selectedVehicleId, setSelectedVehicleId] = useState('')
+  const [selectedVehicleId, setSelectedVehicleId] = useState(initialDraft.selectedVehicleId || '')
   const [vehiclesLoading, setVehiclesLoading] = useState(true)
   const [vehiclesError, setVehiclesError] = useState('')
   const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
@@ -304,7 +378,7 @@ function ApplyPage() {
   const [profilePhotoPreview, setProfilePhotoPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [submissionWarning, setSubmissionWarning] = useState('')
-  const [nameConfirmed, setNameConfirmed] = useState(false)
+  const [nameConfirmed, setNameConfirmed] = useState(Boolean(initialDraft.nameConfirmed))
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
   const submissionInProgress = useRef(false)
@@ -348,6 +422,27 @@ function ApplyPage() {
     setProfilePhotoPreview(previewUrl)
     return () => URL.revokeObjectURL(previewUrl)
   }, [profilePhoto])
+
+  useEffect(() => {
+    const draft = {
+      form,
+      licenseGate,
+      guarantorGate,
+      fleetCategory,
+      vehicleCondition,
+      selectedCatalogModel,
+      selectedVehicleId,
+      motorbikeRulesAcknowledged,
+      evChargingReady,
+      nameConfirmed,
+      guidedStep
+    }
+    try {
+      window.localStorage.setItem(APPLY_DRAFT_KEY, JSON.stringify(draft))
+    } catch {
+      // Draft persistence is best-effort on restrictive mobile browsers.
+    }
+  }, [form, licenseGate, guarantorGate, fleetCategory, vehicleCondition, selectedCatalogModel, selectedVehicleId, motorbikeRulesAcknowledged, evChargingReady, nameConfirmed, guidedStep])
 
   useEffect(() => {
     let active = true
@@ -573,6 +668,7 @@ function ApplyPage() {
         }
       }
       setSubmissionWarning(warnings.join(' '))
+      try { window.localStorage.removeItem(APPLY_DRAFT_KEY) } catch {}
       setSubmitted(true)
     } catch (submissionError) {
       let message = submissionError instanceof Error ? submissionError.message : 'The application could not be submitted.'
@@ -616,10 +712,32 @@ function ApplyPage() {
           </section>
         ) : (
           <form className="apply-page space-y-6" onSubmit={submit}>
-            <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
+            <nav className="grid grid-cols-3 gap-2" aria-label="Application progress">
+              {[['1', 'Model & Condition', 'apply-step-1'], ['2', 'Identity & KYC', 'apply-step-2'], ['3', 'Eligibility & Guarantors', 'apply-step-3']].map(([step, label, target]) => {
+                const stepNumber = Number(step)
+                const active = guidedStep === stepNumber
+                return <button key={step} type="button" onClick={() => { setGuidedStep(stepNumber); document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className={`rounded-xl border px-2 py-3 text-center text-xs font-bold leading-relaxed sm:text-sm ${active ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 bg-slate-900/80 text-slate-300'}`}>
+                  <span className="block">{step}</span><span className="mt-1 block">{label}</span>
+                </button>
+              })}
+            </nav>
+            <section id="apply-step-1" className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
                 <h1 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Application tracks">
+                {[
+                  ['Compact Cars', 'Compact Petrol Cars', 'Affordable compact-car ownership'],
+                  ['Electric Vehicles (EV)', 'Electric Vehicles', 'Low-running-cost EV ownership'],
+                  ['Motorbikes (Work & Pay)', 'Work & Pay Motorbikes', 'Delivery and commercial-rider ownership']
+                ].map(([category, title, detail]) => {
+                  const active = fleetCategory === category
+                  return <button key={category} type="button" aria-pressed={active} onClick={() => { setFleetCategory(category); setSelectedVehicleId(''); setSelectedCatalogModel(null); setGuidedStep(1) }} className={`rounded-2xl border p-4 text-left transition ${active ? 'border-amber-400 bg-amber-400/10 shadow-lg shadow-amber-500/10' : 'border-slate-700 bg-slate-900/70 hover:border-amber-400/60'}`}>
+                    <span className="block text-sm font-black uppercase tracking-wide text-amber-300">{title}</span>
+                    <span className="mt-2 block text-sm leading-relaxed text-slate-300">{detail}</span>
+                  </button>
+                })}
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {FLEET_CATEGORIES.map((category) => <button key={category} type="button" aria-pressed={fleetCategory === category} onClick={() => { setFleetCategory(category); setSelectedVehicleId(''); setSelectedCatalogModel(null) }} className={`rounded-xl px-3 py-2 text-xs font-bold transition ${fleetCategory === category ? 'bg-amber-400 text-slate-950' : 'border border-slate-600 bg-slate-800 text-slate-200 hover:border-amber-400'}`}>{category}</button>)}
@@ -710,9 +828,12 @@ function ApplyPage() {
                 </dl>
                 <p className="mt-3 text-sm font-bold text-amber-200">{selectedVehicle ? `Real Lot Rates: GHS ${money(selectedVehicle.driver_weekly_rate)} / Week · GHS ${money(selectedVehicle.driver_monthly_rate)} / Month` : 'Rates Quoted Upon Dealer Match'}</p>
               </section>}
+              <div className="mt-5 flex justify-end">
+                <button type="button" className={buttonClass} onClick={() => { setGuidedStep(2); document.getElementById('apply-step-2')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>Continue to Identity &amp; KYC <ChevronRight size={18} /></button>
+              </div>
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
+            <section id="apply-step-2" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
               <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
               <div className="p-5 sm:p-8">
                 <div className="mb-6">
@@ -777,7 +898,7 @@ function ApplyPage() {
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
                 </div>
-                <div className="mt-7 mb-5 border-b border-slate-700 pb-3">
+                <div id="apply-step-3" className="mt-7 mb-5 border-b border-slate-700 pb-3">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 3: Driving Experience &amp; Guarantors</p>
                   <p className="mt-1 text-sm leading-relaxed text-slate-300">Complete experience details and provide two credible guarantors.</p>
                 </div>
@@ -3004,7 +3125,48 @@ function AgreementModal({ driver, onClose }) {
 }
 
 function App() {
-  return <Routes><Route path="/" element={<Navigate to="/apply" replace />} /><Route path="/apply" element={<ApplyPage />} /><Route path="/driver-portal" element={<DriverPortalPage />} /><Route path="/admin" element={<AdminPage />} /><Route path="/dealer-view" element={<DealerPage />} /><Route path="*" element={<Navigate to="/apply" replace />} /></Routes>
+  const [installPrompt, setInstallPrompt] = useState(null)
+  const [installDismissed, setInstallDismissed] = useState(false)
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event) => {
+      event.preventDefault()
+      setInstallPrompt(event)
+    }
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+  }, [])
+
+  async function installApp() {
+    if (!installPrompt) return
+    installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
+
+  return <>
+    <Routes>
+      <Route path="/" element={<WelcomeLanding />} />
+      <Route path="/apply" element={<ApplyPage />} />
+      <Route path="/driver-portal" element={<DriverPortalPage />} />
+      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/dealer-view" element={<DealerPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+    {installPrompt && !installDismissed && (
+      <aside className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-md rounded-2xl border border-amber-400/40 bg-[#080E1E]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:left-auto sm:right-4" role="dialog" aria-label="Install IBIS Fleet app">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300"><Download size={20} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-white">Install IBIS Fleet App</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">Quick access for applications and portal tracking.</p>
+          </div>
+          <button type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold text-slate-100" onClick={installApp}>Install</button>
+          <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white" onClick={() => setInstallDismissed(true)} aria-label="Dismiss install prompt"><X size={16} /></button>
+        </div>
+      </aside>
+    )}
+  </>
 }
 
 export default App
