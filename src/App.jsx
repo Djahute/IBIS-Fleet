@@ -30,16 +30,28 @@ const STANDARD_FLEET_CATALOG = [
   { name: 'Suzuki Swift', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L DualJet • ~20 km/L • Auto • AC' },
   { name: 'Kia Morning / Picanto', category: 'Compact Car', condition: 'Slightly Used', specs: '1.0L • ~19 km/L • Auto • AC' },
   { name: 'Suzuki Alto / S-Presso', category: 'Compact Car', condition: 'Slightly Used', specs: '1.0L • ~22 km/L • Manual/Auto • AC' },
+  { name: 'Toyota Yaris', category: 'Compact Car', condition: 'Slightly Used', specs: '1.3L/1.5L Petrol • ~17 km/L • Auto • Ice-Cold AC' },
+  { name: 'Hyundai Grand i10 Sedan', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L Petrol • ~18 km/L • Auto • Extra Boot Space' },
+  { name: 'Toyota Corolla', category: 'Compact Car', condition: 'Slightly Used', specs: '1.8L Petrol • ~15 km/L • Auto • Executive Comfort' },
+  { name: 'Honda Fit / Jazz', category: 'Compact Car', condition: 'Slightly Used', specs: '1.3L i-VTEC • ~19 km/L • Auto • Spacious Cabin' },
+  { name: 'Nissan Note', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L Petrol • ~20 km/L • Auto • AC' },
+  { name: 'Hyundai Elantra', category: 'Compact Car', condition: 'Slightly Used', specs: '1.6L Petrol • ~15 km/L • Auto • Comfort Sedan' },
+  { name: 'Kia Rio', category: 'Compact Car', condition: 'Slightly Used', specs: '1.4L Petrol • ~17 km/L • Auto • AC' },
   { name: 'BYD Seagull', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '30–38 kWh Blade Battery • ~305–405 km range • Fast Charge • Zero Petrol Cost' },
   { name: 'Wuling Bingo EV', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '31.9 kWh • ~333 km range • Auto • AC' },
   { name: 'Nissan Leaf', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '40 kWh • ~270 km range • Auto • AC' },
+  { name: 'BYD Dolphin', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '44.9 kWh Blade Battery • ~405 km range • Fast Charge' },
+  { name: 'Geely Geometry E', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '39.4 kWh • ~380 km range • Auto • AC' },
   { name: 'Haojue 115 / 125', category: 'Motorbike', condition: 'Slightly Used', specs: '115cc–125cc 4-Stroke • Ultra-Low Fuel • Heavy-Duty Rear Rack' },
-  { name: 'Haojue 190 / Boxer BM150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc–190cc • High Torque for Accra Hills & Deliveries' },
-  { name: 'Apsonic AP150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc Commercial • Rugged Suspension' }
+  { name: 'Boxer BM150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc 4-Stroke • High Torque for Accra Hills & Deliveries' },
+  { name: 'Apsonic AP150', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc Commercial • Rugged Suspension' },
+  { name: 'Haojue HJ150 / 190', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc–190cc • High Torque • Heavy-Duty Frame' },
+  { name: 'Royal 150 Commercial', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc 4-Stroke • Low Fuel Consumption' },
+  { name: 'Lifan / Sanya 150 Delivery', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc • Reinforced Carrier Rack' }
 ]
 const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
-const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
+const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Mobility%20%26%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
 const money = (value) => Number(value || 0).toLocaleString('en-GH')
 const ghanaCardPattern = /^GHA-\d{9}-\d$/
 const ghanaCardLastFour = (cardNumber) => String(cardNumber || '').replace(/\D/g, '').slice(-4)
@@ -584,6 +596,8 @@ function ApplyPage() {
   const [programDoor, setProgramDoor] = useState(initialDraft.programDoor || '')
   const [vehicleCondition, setVehicleCondition] = useState(initialDraft.vehicleCondition || 'Slightly Used')
   const [selectedCatalogModel, setSelectedCatalogModel] = useState(initialDraft.selectedCatalogModel || null)
+  const [catalogExpanded, setCatalogExpanded] = useState(false)
+  const [catalogSearch, setCatalogSearch] = useState('')
   const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(Boolean(initialDraft.motorbikeRulesAcknowledged))
   const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
   const [guidedStep, setGuidedStep] = useState(initialDraft.guidedStep || 1)
@@ -960,7 +974,7 @@ function ApplyPage() {
                     ['Compact Cars', 'Compact Petrol Cars', 'Efficient hatchbacks for ride-hailing and local business.'],
                     ['Electric Vehicles (EV)', 'Electric Vehicles (EV)', 'EV ownership with charging readiness and lower fuel exposure.'],
                     ['Motorbikes (Work & Pay)', 'Work & Pay Motorbikes', 'Commercial bike ownership for dispatch, courier and delivery.']
-                  ].map(([category, title, detail]) => <button key={category} type="button" onClick={() => { setProgramDoor(category); setFleetCategory(category); setGuidedStep(1); setSelectedVehicleId(''); setSelectedCatalogModel(null) }} className="group rounded-2xl border border-slate-700 bg-slate-900/70 p-5 text-left active:scale-[0.98] hover:border-amber-400/70 hover:bg-amber-400/5">
+                  ].map(([category, title, detail]) => <button key={category} type="button" onClick={() => { setProgramDoor(category); setFleetCategory(category); setGuidedStep(1); setSelectedVehicleId(''); setSelectedCatalogModel(null); setCatalogExpanded(false); setCatalogSearch('') }} className="group rounded-2xl border border-slate-700 bg-slate-900/70 p-5 text-left active:scale-[0.98] hover:border-amber-400/70 hover:bg-amber-400/5">
                     <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300"><CarFront size={24} /></span>
                     <h2 className="mt-4 text-lg font-black text-white">{title}</h2>
                     <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail}</p>
@@ -1064,16 +1078,62 @@ function ApplyPage() {
               <div className="mt-5">
                 <h2 className="text-base font-bold leading-relaxed text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
                 <p className="mt-1 text-sm leading-relaxed text-slate-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
+                {(() => {
+                  const track = fleetCategory === 'Compact Cars'
+                    ? { label: 'Compact Petrol', category: 'Compact Car', defaultCount: 4 }
+                    : fleetCategory === 'Electric Vehicles (EV)'
+                      ? { label: 'Electric Vehicle (EV)', category: 'Electric Vehicle (EV)', defaultCount: 3 }
+                      : { label: 'Work & Pay Motorbike', category: 'Motorbike', defaultCount: 3 }
+                  const trackModels = STANDARD_FLEET_CATALOG.filter((model) => model.category === track.category)
+                  const filteredModels = catalogExpanded
+                    ? trackModels.filter((model) => `${model.name} ${model.specs}`.toLowerCase().includes(catalogSearch.trim().toLowerCase()))
+                    : trackModels.slice(0, track.defaultCount)
+                  const remainingCount = Math.max(trackModels.length - track.defaultCount, 0)
+                  return (
+                    <>
+                {catalogExpanded && (
+                  <div className="mt-4">
+                    <label className="grid gap-1 text-xs font-semibold text-slate-300">
+                      <span>Search {track.label} models</span>
+                      <input
+                        className={`${inputClass} w-full`}
+                        type="search"
+                        value={catalogSearch}
+                        onChange={(event) => setCatalogSearch(event.target.value)}
+                        placeholder="Search model or specification"
+                      />
+                    </label>
+                  </div>
+                )}
                 <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {STANDARD_FLEET_CATALOG.filter((model) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && model?.category === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && model?.category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && model?.category === 'Motorbike')).map((model) => {
+                  {filteredModels.map((model) => {
                     const selected = selectedCatalogModel?.name === model.name
                     return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-4 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
-                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-base font-bold leading-relaxed text-white sm:text-lg">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-sm leading-relaxed text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="rounded-full border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm font-bold text-slate-100">{vehicleCondition}</span></div>
+                      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-base font-bold leading-relaxed text-white sm:text-lg">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-sm leading-relaxed text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="shrink-0 whitespace-nowrap rounded-full border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm font-bold text-slate-100">{vehicleCondition}</span></div>
                       <p className="mt-3 text-sm leading-relaxed text-slate-200">{model?.specs || 'Specifications confirmed upon lot match.'}</p>
                       <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
                     </button>
                   })}
                 </div>
+                {catalogExpanded && filteredModels.length === 0 && (
+                  <p className="mt-4 rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-sm text-slate-300">No models match that search.</p>
+                )}
+                {remainingCount > 0 && (
+                  <button
+                    type="button"
+                    className="mx-auto mt-4 flex w-full items-center justify-center rounded-xl border-2 border-amber-400/70 bg-amber-400/5 px-4 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-400/10 sm:w-auto"
+                    aria-expanded={catalogExpanded}
+                    onClick={() => {
+                      setCatalogExpanded((current) => !current)
+                      if (catalogExpanded) setCatalogSearch('')
+                    }}
+                  >
+                    {catalogExpanded ? 'Show Fewer Models' : `View All ${track.label} Models (+${remainingCount})`}
+                  </button>
+                )}
+                    </>
+                  )
+                })()}
               </div>
               {(selectedVehicle || selectedCatalogModel) && <section className="mt-4 rounded-xl border-2 border-amber-400/50 bg-amber-400/10 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Selected Vehicle Specification View</p>
