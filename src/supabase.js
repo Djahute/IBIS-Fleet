@@ -20,5 +20,5 @@ export const supabase = anonKey ? createClient(url, anonKey) : null
 export const supabaseSetupMessage = !anonKey
   ? 'Supabase is not configured. Add VITE_SUPABASE_ANON_KEY to your environment, then reload.'
   : !hasValidUrl
-    ? 'VITE_SUPABASE_URL is invalid. The IBIS Fleet project endpoint is being used; correct this variable in Netlify.'
+    ? 'VITE_SUPABASE_URL is invalid. The Ibis Mobility & Fleet Services project endpoint is being used; correct this variable in Netlify.'
     : ''

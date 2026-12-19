@@ -213,6 +213,10 @@ function Shell({ title, children, back, portalLink = false }) {
   const navigate = useNavigate()
   const logoTaps = useRef({ count: 0, lastAt: 0 })
 
+  useEffect(() => {
+    document.title = `${title} | Ibis Mobility & Fleet Services`
+  }, [title])
+
   function handleSecretLogoTap() {
     const now = Date.now()
     const taps = logoTaps.current
@@ -235,7 +239,7 @@ function Shell({ title, children, back, portalLink = false }) {
         <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             {back}
-            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="IBIS Fleet">
+            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
               <IbisLogo className="h-10 w-[210px] sm:w-[245px]" />
             </button>
           </div>
@@ -245,6 +249,7 @@ function Shell({ title, children, back, portalLink = false }) {
           </div>
           <nav className="flex shrink-0 items-center gap-2">
             <Link className="rounded-lg border border-slate-500/50 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:text-sm" to="/">Home</Link>
+            <Link className="rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Your Car or Bike</Link>
             {portalLink && <Link className="rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:text-sm" to="/driver-portal">Driver Portal</Link>}
           </nav>
         </div>
@@ -307,6 +312,157 @@ function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onTog
   )
 }
 
+function ListVehiclePage() {
+  const [ownerType, setOwnerType] = useState('Private Car Owner')
+  const [form, setForm] = useState({
+    dealer_name: '',
+    dealer_phone: '',
+    lot_location: '',
+    vehicle_category: 'Compact Car',
+    condition: 'Slightly Used',
+    make_model_year: '',
+    specs_summary: '',
+    base_deposit: '',
+    base_weekly_rate: '',
+    contract_months: '24',
+    insurance_gps_terms: 'GPS tracking and comprehensive commercial insurance required',
+  })
+  const [confirmed, setConfirmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    if (!confirmed) {
+      setError('Confirm ownership and GPS/commercial insurance readiness before submitting.')
+      return
+    }
+    if (!supabase) {
+      setError(supabaseSetupMessage)
+      return
+    }
+    setBusy(true)
+    try {
+      const { error: submitError } = await supabase.rpc('submit_owner_vehicle', {
+        p_owner_type: ownerType,
+        p_dealer_name: form.dealer_name.trim(),
+        p_dealer_phone: form.dealer_phone.trim(),
+        p_lot_location: form.lot_location.trim(),
+        p_vehicle_category: form.vehicle_category,
+        p_condition: form.condition,
+        p_make_model_year: form.make_model_year.trim(),
+        p_specs_summary: form.specs_summary.trim(),
+        p_base_deposit: Number(form.base_deposit || 0),
+        p_base_weekly_rate: Number(form.base_weekly_rate || 0),
+        p_contract_months: Number(form.contract_months),
+        p_insurance_gps_terms: form.insurance_gps_terms.trim(),
+      })
+      if (submitError) throw submitError
+      setSubmitted(true)
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'The vehicle could not be submitted.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const ownerLabel = ownerType === 'Commercial Dealership' ? 'Dealer / Business Name' : 'Owner Name'
+  const whatsappMessage = encodeURIComponent(
+    `Hello Ibis Mobility & Fleet Services, I submitted a vehicle for Work & Pay placement. Owner type: ${ownerType}. Name: ${form.dealer_name}. Phone: ${form.dealer_phone}. Vehicle: ${form.make_model_year}.`
+  )
+  const whatsappUrl = `https://wa.me/233592867978?text=${whatsappMessage}`
+
+  return (
+    <Shell title="Vehicle Intake" portalLink>
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <section className="overflow-hidden rounded-[2rem] border border-amber-400/30 shadow-2xl shadow-black/40">
+          <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+          <div className="bg-[#0B1120] p-6 sm:p-8">
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-amber-300">Private owners &amp; commercial dealers</p>
+            <h1 className="mt-3 text-3xl font-black text-white sm:text-4xl">List Your Car or Bike</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+              Submit a vehicle for placement review. Our team verifies ownership readiness, commercial insurance, GPS tracking, and Work &amp; Pay terms before publication.
+            </p>
+            {submitted ? (
+              <div className="mt-7 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-6 text-center">
+                <CircleCheck className="mx-auto text-emerald-300" size={38} />
+                <h2 className="mt-3 text-xl font-bold text-white">Submission received</h2>
+                <p className="mt-2 text-sm text-slate-300">Your vehicle is in pending review and will not appear publicly until approved.</p>
+                <a className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-3 font-bold text-white hover:bg-green-500" href={whatsappUrl} target="_blank" rel="noreferrer">
+                  <Phone size={17} />Confirm on WhatsApp (059 286 7978)
+                </a>
+              </div>
+            ) : (
+              <form className="mt-7 grid gap-4 md:grid-cols-2" onSubmit={submit}>
+                <Field label="Owner / Dealer Category">
+                  <select className={inputClass} value={ownerType} onChange={(event) => setOwnerType(event.target.value)}>
+                    <option>Private Car Owner</option>
+                    <option>Private Motorbike Owner</option>
+                    <option>Commercial Dealership</option>
+                  </select>
+                </Field>
+                <Field label={ownerLabel}>
+                  <input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required />
+                </Field>
+                <Field label="Contact Phone" icon={Phone}>
+                  <input className={inputClass} type="tel" inputMode="tel" value={form.dealer_phone} onChange={update('dealer_phone')} placeholder="059 000 0000" required />
+                </Field>
+                <Field label="Lot / Vehicle Location" icon={MapPin}>
+                  <input className={inputClass} value={form.lot_location} onChange={update('lot_location')} placeholder="Weija, Kasoa, Accra..." required />
+                </Field>
+                <Field label="Vehicle Category">
+                  <select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}>
+                    <option>Compact Car</option>
+                    <option>Electric Vehicle (EV)</option>
+                    <option>Motorbike</option>
+                  </select>
+                </Field>
+                <Field label="Vehicle Condition">
+                  <select className={inputClass} value={form.condition} onChange={update('condition')}>
+                    <option>Brand New</option>
+                    <option>Slightly Used</option>
+                  </select>
+                </Field>
+                <Field label="Make, Model & Year">
+                  <input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} placeholder="Toyota Vitz 2021" required />
+                </Field>
+                <Field label="Specs Summary">
+                  <textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, transmission, range, fuel economy and key features" />
+                </Field>
+                <Field label="Base Deposit (GHS)">
+                  <input className={inputClass} type="number" min="0" step="0.01" value={form.base_deposit} onChange={update('base_deposit')} required />
+                </Field>
+                <Field label="Base Weekly Rate (GHS)">
+                  <input className={inputClass} type="number" min="0" step="0.01" value={form.base_weekly_rate} onChange={update('base_weekly_rate')} required />
+                </Field>
+                <Field label="Contract Duration (Months)">
+                  <input className={inputClass} type="number" min="1" value={form.contract_months} onChange={update('contract_months')} required />
+                </Field>
+                <Field label="Insurance & GPS Terms">
+                  <textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required />
+                </Field>
+                <label className="md:col-span-2 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-slate-200">
+                  <input className="mt-1 h-4 w-4 shrink-0 accent-amber-500" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                  <span>I confirm I am authorized to list this vehicle, it is commercially insurable, and it is ready for GPS/commercial fleet tracking.</span>
+                </label>
+                {error && <div className="md:col-span-2"><Notice error>{error}</Notice></div>}
+                <div className="flex flex-wrap gap-3 md:col-span-2">
+                  <button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Vehicle for Review'}</button>
+                  <a className={`${secondaryButtonClass} border-green-500/40 text-green-200`} href={whatsappUrl} target="_blank" rel="noreferrer"><Phone size={16} />WhatsApp 059 286 7978</a>
+                </div>
+              </form>
+            )}
+          </div>
+        </section>
+      </main>
+    </Shell>
+  )
+}
+
 function WelcomeLanding() {
   const [ownershipPath, setOwnershipPath] = useState('Compact Car')
   const [milestone, setMilestone] = useState(0)
@@ -340,6 +496,7 @@ function WelcomeLanding() {
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
             <Link className={`${buttonClass} w-full sm:w-auto`} to="/apply">Start Work &amp; Pay Application <ChevronRight size={18} /></Link>
             <Link className={`${secondaryButtonClass} w-full border-amber-400/40 text-amber-100 sm:w-auto`} to="/driver-portal">Track My Application (Driver Portal)</Link>
+            <Link className={`${secondaryButtonClass} w-full border-amber-400/50 text-amber-100 sm:w-auto`} to="/list-vehicle">List Your Car or Bike</Link>
           </div>
         </section>
 
@@ -388,7 +545,7 @@ function WelcomeLanding() {
         <a className="mt-6 flex items-center gap-4 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-4 text-white shadow-xl sm:p-5" href={APPLY_SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
+            <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility & Fleet Services Weija Operations Desk</span>
             <span className="mt-1 block text-base font-bold leading-relaxed">Weija Operations Desk • 059 286 7978</span>
             <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
           </span>
@@ -624,7 +781,7 @@ function ApplyPage() {
     setDuplicateApplication(null)
     if (!ready) {
       setError(rejected
-        ? 'IBIS Fleet currently recruits drivers with a valid Class B+ license, an active Bolt, Uber, or Yango account, and two credible guarantors.'
+        ? 'Ibis Mobility & Fleet Services currently recruits drivers with a valid Class B+ license, an active Bolt, Uber, or Yango account, and two credible guarantors.'
         : 'Please answer both eligibility questions before submitting.')
       return
     }
@@ -760,7 +917,7 @@ function ApplyPage() {
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
             <h2 className="text-2xl font-bold text-navy">Application received</h2>
-            <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The IBIS Fleet team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
+            <p className="mx-auto mt-2 max-w-md text-slate-600">Thank you. The Ibis Mobility & Fleet Services team will review your details. You can message Admin on WhatsApp to fast-track verification.</p>
             {submissionWarning && <p className="mx-auto mt-3 max-w-md text-sm text-amber-800" role="status">{submissionWarning}</p>}
             <div className="mx-auto mt-6 max-w-lg rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-left text-white shadow-xl shadow-amber-500/10">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Portal Login Credentials</p>
@@ -773,11 +930,11 @@ function ApplyPage() {
             </div>
             <a
               className={`${secondaryButtonClass} mt-4`}
-              href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I just submitted my driver application (Name: ${form.full_name}, Area: ${form.area_of_residence}, Preferred Vehicle: ${form.preferred_car}). Ready for verification.`)}`}
+              href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Mobility & Fleet Services, I just submitted my driver application (Name: ${form.full_name}, Area: ${form.area_of_residence}, Preferred Vehicle: ${form.preferred_car}). Ready for verification.`)}`}
               target="_blank"
               rel="noreferrer"
             >
-              Message Ibis Fleet Services on WhatsApp
+              Message Ibis Mobility & Fleet Services on WhatsApp
             </a>
           </section>
         ) : (
@@ -825,6 +982,7 @@ function ApplyPage() {
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
                 <h1 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
+                <Link className="mt-3 inline-flex rounded-lg border border-amber-400/40 px-3 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-400/10" to="/list-vehicle">List Your Car or Bike</Link>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-300">Condition:</span>
@@ -1039,7 +1197,7 @@ function ApplyPage() {
                   {guarantorGate === 'Yes' && <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 sm:col-span-2 sm:p-5">
                     <div className="mb-4">
                       <h3 className="text-lg font-bold text-white">Two Credible Guarantors</h3>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-300">Provide both guarantors' details for verification. Their contact details are only available to IBIS Fleet Operations.</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">Provide both guarantors' details for verification. Their contact details are only available to Ibis Mobility & Fleet Services Operations.</p>
                     </div>
                     <div className="grid gap-4 lg:grid-cols-2">
                       {[1, 2].map((number) => (
@@ -1064,7 +1222,7 @@ function ApplyPage() {
                     </div>
                   </section>}
                 </div>
-                {rejected && <div className="mt-4"><Notice>IBIS Fleet currently recruits experienced commercial drivers with a valid Class B+ license, an active driver account, and two credible guarantors.</Notice></div>}
+                {rejected && <div className="mt-4"><Notice>Ibis Mobility & Fleet Services currently recruits experienced commercial drivers with a valid Class B+ license, an active driver account, and two credible guarantors.</Notice></div>}
                 {duplicateApplication?.exists && <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert">
                   <p className="font-semibold text-amber-950">An application with this Phone Number or Ghana Card is already on file.</p>
                   {duplicateApplication.full_name && <p className="mt-1 text-sm text-amber-900">Applicant: {duplicateApplication.full_name}{duplicateApplication.vetting_status ? ` · Status: ${duplicateApplication.vetting_status}` : ''}</p>}
@@ -1089,7 +1247,7 @@ function ApplyPage() {
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} aria-hidden="true" /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">IBIS Fleet Weija Operations Desk</span>
+              <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility & Fleet Services Weija Operations Desk</span>
               <span className="mt-1 block text-base font-bold leading-relaxed text-white">Weija Operations Desk • 059 286 7978</span>
               <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
             </span>
@@ -1402,7 +1560,7 @@ function DriverPortalPage() {
           <div className="h-1 bg-gradient-to-r from-amber-700 via-amber-400 to-yellow-200" />
           <div className="p-6 sm:p-8">
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/10 text-amber-300"><LockKeyhole /></div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">IBIS Fleet Services</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Ibis Mobility & Fleet Services Services</p>
             <h1 className="mt-2 text-2xl font-bold text-white">Driver Portal</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your application and placement progress at any time.</p>
             <form className="mt-6 space-y-4" onSubmit={logIn}>
@@ -1412,7 +1570,7 @@ function DriverPortalPage() {
               {error && <Notice error>{error}</Notice>}
               <button className={`${buttonClass} w-full`} type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open My Driver Portal'}<ChevronRight size={18} /></button>
             </form>
-            <p className="mt-5 text-center text-sm text-slate-400">New to IBIS Fleet? <Link className="font-semibold text-amber-300 hover:underline" to="/apply">Apply here</Link></p>
+            <p className="mt-5 text-center text-sm text-slate-400">New to Ibis Mobility & Fleet Services? <Link className="font-semibold text-amber-300 hover:underline" to="/apply">Apply here</Link></p>
           </div>
         </section>
       </main>
@@ -1422,7 +1580,7 @@ function DriverPortalPage() {
   const verified = ['Verified', 'Placed'].includes(profile.vetting_status)
   const rejected = profile.vetting_status === 'Rejected'
   const statusText = profile.vetting_status || 'Pending'
-  const whatsappUrl = `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Fleet Services, I am ${profile.full_name}. My driver application status is ${statusText}. Please assist me with my application.`)}`
+  const whatsappUrl = `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Mobility & Fleet Services, I am ${profile.full_name}. My driver application status is ${statusText}. Please assist me with my application.`)}`
   const maskedCard = profile.ghana_card ? `GHA-•••••••••-${String(profile.ghana_card).slice(-1)}` : 'Ghana Card on file'
   const cameraDistances = gps
     ? cameras.map((camera) => ({
@@ -1470,7 +1628,7 @@ function DriverPortalPage() {
             </div>
             <div className="mt-4">
               {verified
-                ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />IBIS FLEET VERIFIED DRIVER</span>
+                ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />Ibis Mobility & Fleet Services VERIFIED DRIVER</span>
                 : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-amber-300/50 bg-amber-400/10 text-amber-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
             </div>
           </div>
@@ -1487,7 +1645,7 @@ function DriverPortalPage() {
           <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} />
           <PortalProgressStep number="03" title="Lot Assignment & Handover" state={profile.vetting_status === 'Placed' ? 'complete' : profile.vetting_status === 'Verified' ? 'active' : 'waiting'} detail={profile.vetting_status === 'Placed' ? 'Your vehicle handover is recorded.' : profile.vetting_status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
         </div>
-        {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the IBIS Fleet desk if you need help or would like clarification.</div>}
+        {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the Ibis Mobility & Fleet Services desk if you need help or would like clarification.</div>}
       </section>
 
       <section className="rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
@@ -1581,7 +1739,7 @@ function DriverPortalPage() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-rose-300">Emergency SOS &amp; Live Location</p>
             <h2 className="mt-1 text-lg font-bold">Need urgent assistance?</h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-300">SOS shares your name, vehicle summary, and current GPS location with the IBIS Fleet Operations team.</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-300">SOS shares your name, vehicle summary, and current GPS location with the Ibis Mobility & Fleet Services Operations team.</p>
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -1592,7 +1750,7 @@ function DriverPortalPage() {
             : <span className="inline-flex items-center gap-2 rounded-lg border border-rose-300/30 bg-rose-950/50 px-3 py-2 text-xs font-semibold text-rose-100"><Clock3 size={15} />Confirmation required</span>}
         </div>
         {sosConfirmation && <div className="mt-4 rounded-xl border border-rose-400/40 bg-rose-950/50 p-4">
-          <p className="text-sm font-semibold text-rose-100">Confirm to share your current GPS location with IBIS Fleet Operations. If there is immediate danger, call 191 or 112 now.</p>
+          <p className="text-sm font-semibold text-rose-100">Confirm to share your current GPS location with Ibis Mobility & Fleet Services Operations. If there is immediate danger, call 191 or 112 now.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" onClick={triggerSos} disabled={sosBusy}>{sosBusy ? 'Sending SOS…' : 'Confirm & Send SOS'}</button>
             <button type="button" className="rounded-lg border border-slate-500 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800" onClick={() => setSosConfirmation(false)} disabled={sosBusy}>Cancel</button>
@@ -1603,7 +1761,7 @@ function DriverPortalPage() {
           <p className="font-bold text-rose-100">SOS recorded. Your live location link is ready:</p>
           <a className="mt-2 inline-flex items-center gap-2 break-all text-sm font-semibold text-amber-200 underline underline-offset-2" href={sosMapUrl} target="_blank" rel="noreferrer"><MapPin size={15} className="shrink-0" />Open live location in Google Maps</a>
           <div className="mt-3 flex flex-wrap gap-2">
-            <a className="inline-flex items-center justify-center rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/25" href={sosWhatsappUrl} target="_blank" rel="noreferrer">WhatsApp IBIS Fleet SOS Desk</a>
+            <a className="inline-flex items-center justify-center rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/25" href={sosWhatsappUrl} target="_blank" rel="noreferrer">WhatsApp Ibis Mobility & Fleet Services SOS Desk</a>
             {dealerSosUrl && <a className="inline-flex items-center justify-center rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/25" href={dealerSosUrl} target="_blank" rel="noreferrer">WhatsApp Assigned Vehicle Dealer</a>}
           </div>
         </div>}
@@ -1624,8 +1782,8 @@ function DriverPortalPage() {
       </section>
 
       <section className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-700 bg-[#080E1E] p-4 sm:flex-row sm:items-center sm:p-5">
-        <div><h2 className="font-bold text-white">Need help with your application?</h2><p className="mt-1 text-sm text-slate-400">Message the IBIS Fleet support desk directly.</p></div>
-        <a className="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-green-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/40" href={whatsappUrl} target="_blank" rel="noreferrer">Message Ibis Fleet Desk on WhatsApp (059 286 7978)</a>
+        <div><h2 className="font-bold text-white">Need help with your application?</h2><p className="mt-1 text-sm text-slate-400">Message the Ibis Mobility & Fleet Services support desk directly.</p></div>
+        <a className="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-green-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/40" href={whatsappUrl} target="_blank" rel="noreferrer">Message Ibis Mobility & Fleet Services Desk on WhatsApp (059 286 7978)</a>
       </section>
     </main>
   </Shell>
@@ -1650,7 +1808,7 @@ function DriverPortalActions({ driver }) {
   const [error, setError] = useState('')
   const phone = driver.phone_number || ''
   const whatsappUrl = phone
-    ? `https://wa.me/${normalizeGhanaPhoneNumber(phone)}?text=${encodeURIComponent(`Hello ${driver.full_name}, your IBIS Fleet Driver Portal is ready. Sign in with phone number ${phone} and the 4-digit PIN you set when applying. If you did not set a PIN, use the last 4 digits of your Ghana Card. Open your portal: ${DRIVER_PORTAL_URL}. Regards, Ibis Fleet Services.`)}`
+    ? `https://wa.me/${normalizeGhanaPhoneNumber(phone)}?text=${encodeURIComponent(`Hello ${driver.full_name}, your Ibis Mobility & Fleet Services Driver Portal is ready. Sign in with phone number ${phone} and the 4-digit PIN you set when applying. If you did not set a PIN, use the last 4 digits of your Ghana Card. Open your portal: ${DRIVER_PORTAL_URL}. Regards, Ibis Mobility & Fleet Services.`)}`
     : ''
   async function copyPortalLink() {
     setError('')
@@ -1723,7 +1881,7 @@ function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
               </div>
               <div className="mt-4">
                 {verified
-                  ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />IBIS FLEET VERIFIED DRIVER</span>
+                  ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />Ibis Mobility & Fleet Services VERIFIED DRIVER</span>
                   : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-amber-300/50 bg-amber-400/10 text-amber-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
               </div>
             </div>
@@ -1737,7 +1895,7 @@ function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
             <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} />
             <PortalProgressStep number="03" title="Lot Assignment & Handover" state={status === 'Placed' ? 'complete' : status === 'Verified' ? 'active' : 'waiting'} detail={status === 'Placed' ? 'Your vehicle handover is recorded.' : status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
           </div>
-          {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the IBIS Fleet desk if you need help or would like clarification.</div>}
+          {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the Ibis Mobility & Fleet Services desk if you need help or would like clarification.</div>}
         </section>
 
         <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
@@ -1832,6 +1990,8 @@ function AdminPage() {
           vehicle_category: vehicle?.vehicle_category || 'Compact Car',
           condition: vehicle?.condition || 'Slightly Used',
           specs_summary: vehicle?.specs_summary || '',
+          owner_type: vehicle?.owner_type || 'Commercial Dealership',
+          approval_status: vehicle?.approval_status || 'approved',
           car_model: vehicle?.car_model || 'Fleet Vehicle',
           transmission: vehicle?.transmission || 'Automatic'
         })) : [])
@@ -1917,7 +2077,7 @@ function AdminPage() {
     }
   }
 
-  if (!session) return <Shell title="Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">IBIS Fleet Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
+  if (!session) return <Shell title="Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Ibis Mobility & Fleet Services Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
 
   return (
     <Shell title="Operations">
@@ -2285,7 +2445,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
           {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
           <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{driver.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{driver.vehicle_condition || 'Slightly Used'}</span>{driver.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {driver.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
           <div className="mt-2"><DriverPortalActions driver={driver} /></div>
           </div>
         </div>
@@ -2316,7 +2476,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
               {phone
                 ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                   <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{phone}</a>
-                  <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
+                  <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Mobility & Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
                 </div>
                 : <p className="mt-2 text-sm text-slate-500">Phone not provided</p>}
             </div>
@@ -2562,6 +2722,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   const [bulkWarning, setBulkWarning] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [approvingId, setApprovingId] = useState('')
   const [vehiclePhoto, setVehiclePhoto] = useState(null)
   const [currentPhotoUrl, setCurrentPhotoUrl] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
@@ -2572,6 +2733,9 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   const daily = Math.round(weekly / 6)
   const monthly = Math.round(weekly * 4.33)
   const listed = vehicles.filter((vehicle) => (locationFilter === 'All' || vehicle.lot_location === locationFilter) && (statusFilter === 'All' || vehicle.status === statusFilter))
+  const pendingSubmissions = vehicles
+    .filter((vehicle) => vehicle.approval_status === 'pending_review')
+    .sort((a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0))
   const selectedVisibleVehicles = listed.filter((vehicle) => selectedIds.has(vehicle.id))
   const allVisibleSelected = listed.length > 0 && selectedVisibleVehicles.length === listed.length
 
@@ -2774,6 +2938,26 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
     }
   }
 
+  async function approveOwnerSubmission(vehicle) {
+    if (!supabase || approvingId) return
+    setApprovingId(String(vehicle.id))
+    setError('')
+    setWarning('')
+    try {
+      const { error: approvalError } = await supabase
+        .from('vehicles')
+        .update({ approval_status: 'approved', status: 'Available' })
+        .eq('id', vehicle.id)
+      if (approvalError) throw approvalError
+      setWarning(`${vehicle.car_model} ${vehicle.car_year} was approved and published to /apply.`)
+      onRefresh()
+    } catch (approvalError) {
+      setError(approvalError instanceof Error ? approvalError.message : 'The owner submission could not be approved.')
+    } finally {
+      setApprovingId('')
+    }
+  }
+
   async function saveVehicle(event) {
     event.preventDefault()
     if (saveInProgress.current) return
@@ -2872,6 +3056,51 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   }
 
   return <div className="space-y-8">
+    {pendingSubmissions.length > 0 && (
+      <section className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-50 to-white p-5 shadow-lg shadow-amber-900/10 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-700">Incoming owner submissions</p>
+            <h2 className="mt-1 text-xl font-bold text-navy">{pendingSubmissions.length} Pending Review</h2>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {pendingSubmissions.map((vehicle) => {
+            const ownerPhone = normalizeGhanaPhoneNumber(vehicle.dealer_phone || '')
+            const ownerName = vehicle.dealer_name || vehicle.lot_name || 'Vehicle owner'
+            return (
+              <article key={vehicle.id} className="rounded-xl border border-amber-300/60 bg-white p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
+                    <p className="mt-1 text-sm text-slate-600">{ownerName} · {vehicle.lot_location}</p>
+                  </div>
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">{vehicle.owner_type || 'Commercial Dealership'}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span>
+                </div>
+                {vehicle.specs_summary && <p className="mt-3 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
+                <p className="mt-3 text-sm text-slate-700">Deposit: GHS {money(vehicle.initial_deposit)} · Weekly: GHS {money(vehicle.dealer_net_weekly)}</p>
+                {vehicle.insurance_tracker_terms && <p className="mt-1 text-xs text-amber-800">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {ownerPhone && (
+                    <>
+                      <a className="inline-flex items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" href={`tel:+${ownerPhone}`}>Call Owner</a>
+                      <a className="inline-flex items-center justify-center rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-100" href={`https://wa.me/${ownerPhone}?text=${encodeURIComponent(`Hello ${ownerName}, Ibis Mobility & Fleet Services is reviewing your ${vehicle.car_model} ${vehicle.car_year} vehicle intake submission.`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                    </>
+                  )}
+                  <button type="button" className={buttonClass} onClick={() => approveOwnerSubmission(vehicle)} disabled={approvingId === String(vehicle.id)}>
+                    <Check size={16} />{approvingId === String(vehicle.id) ? 'Approving…' : 'Approve & Publish to /apply'}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    )}
     <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Lot Vehicle' : 'Add Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private dealer and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
@@ -3122,7 +3351,7 @@ function DealerPage() {
     }
   }
 
-  if (!unlocked) return <Shell title="Asset Management"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-navy"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">IBIS Fleet Asset Management</h2><p className="mt-2 text-sm text-slate-600">Enter the Dealer Showcase PIN set by Operations to view verified driver profiles.</p><form className="mt-6 space-y-4" onSubmit={unlock}><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={loading}>{loading ? 'Verifying…' : 'Unlock Showcase'}</button></form></div></section></main></Shell>
+  if (!unlocked) return <Shell title="Asset Management"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-navy"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Ibis Mobility & Fleet Services Asset Management</h2><p className="mt-2 text-sm text-slate-600">Enter the Dealer Showcase PIN set by Operations to view verified driver profiles.</p><form className="mt-6 space-y-4" onSubmit={unlock}><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={loading}>{loading ? 'Verifying…' : 'Unlock Showcase'}</button></form></div></section></main></Shell>
 
   return (
     <Shell title="Asset Management">
@@ -3201,7 +3430,7 @@ function AgreementModal({ driver, onClose }) {
         </div>
         <div ref={card} id="placement-receipt" className="space-y-5 rounded-xl border border-amber-300 bg-white p-5 text-slate-900 shadow-lg">
           <header className="border-b-2 border-amber-400 pb-4">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">IBIS Fleet Services · Placement Receipt</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Ibis Mobility & Fleet Services Services · Placement Receipt</p>
             <h3 className="mt-1 text-xl font-bold text-navy">Driver Placement &amp; Handover</h3>
             <p className="mt-2 break-all text-xs font-semibold text-slate-600">Reference: {receiptMetadata.reference || 'Generated on download'}</p>
             <p className="mt-1 text-xs text-slate-600">Issued: {receiptMetadata.issuedAt || 'Generated on download'}</p>
@@ -3217,7 +3446,7 @@ function AgreementModal({ driver, onClose }) {
             <Info label="Dealer Net Weekly Payout" value={details.payout ? `GHS ${money(details.payout)} / Week` : '—'} />
             <Info label="Contract Duration" value={`${details.duration} Months`} />
           </dl>
-          <div className="rounded-xl bg-slate-50 p-4"><h4 className="font-bold text-slateink">Agreement Summary</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-700"><li>Non-Circumvention and {details.duration}-month Anti-Bypass protection apply to this placement.</li><li>IBIS Fleet guarantees the agreed Dealer Net Payout of GHS {details.payout || '—'} weekly.</li><li>Bi-weekly physical vehicle inspection and GPS monitoring are part of fleet management.</li><li>The driver onboarding deposit covers Comprehensive Insurance and GPS and is paid only at the dealership after vehicle inspection.</li></ul></div>
+          <div className="rounded-xl bg-slate-50 p-4"><h4 className="font-bold text-slateink">Agreement Summary</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-700"><li>Non-Circumvention and {details.duration}-month Anti-Bypass protection apply to this placement.</li><li>Ibis Mobility & Fleet Services guarantees the agreed Dealer Net Payout of GHS {details.payout || '—'} weekly.</li><li>Bi-weekly physical vehicle inspection and GPS monitoring are part of fleet management.</li><li>The driver onboarding deposit covers Comprehensive Insurance and GPS and is paid only at the dealership after vehicle inspection.</li></ul></div>
           <div><h4 className="font-semibold text-slateink">Dealer Signature</h4><div className="signature-canvas mt-2 h-36 overflow-hidden rounded-lg border border-slate-300 bg-white"><SignatureCanvas ref={signature} penColor="#0F172A" canvasProps={{ 'aria-label': 'Dealer signature pad' }} /></div><p className="mt-1 text-xs text-slate-500">Signed electronically at the time of download.</p></div>
         </div>
         <div className="flex justify-end"><button type="button" className={secondaryButtonClass} onClick={() => signature.current?.clear()}>Clear Signature</button></div>
@@ -3262,6 +3491,7 @@ function App() {
     <Routes>
       <Route path="/" element={<WelcomeLanding />} />
       <Route path="/apply" element={<ApplyPage />} />
+      <Route path="/list-vehicle" element={<ListVehiclePage />} />
       <Route path="/driver-portal" element={<DriverPortalPage />} />
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/dealer-view" element={<DealerPage />} />
@@ -3269,11 +3499,11 @@ function App() {
     </Routes>
     {toast && <div role="status" className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl">{toast}</div>}
     {installPrompt && !installDismissed && (
-      <aside className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-md rounded-2xl border border-amber-400/40 bg-[#080E1E]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:left-auto sm:right-4" role="dialog" aria-label="Install IBIS Fleet app">
+      <aside className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-md rounded-2xl border border-amber-400/40 bg-[#080E1E]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:left-auto sm:right-4" role="dialog" aria-label="Install Ibis Mobility & Fleet Services app">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300"><Download size={20} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-white">Install IBIS Fleet App</p>
+            <p className="text-sm font-bold text-white">Install Ibis Mobility & Fleet Services App</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">Quick access for applications and portal tracking.</p>
           </div>
           <button type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold text-slate-100" onClick={installApp}>Install</button>

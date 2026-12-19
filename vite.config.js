@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['ibis-logo.jpg'],
       manifest: {
-        name: 'IBIS Fleet',
-        short_name: 'IBIS Fleet',
+        name: 'Ibis Mobility & Fleet Services',
+        short_name: 'Ibis Mobility & Fleet Services',
         start_url: '/apply',
         display: 'standalone',
         background_color: '#060B19',

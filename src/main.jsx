@@ -20,7 +20,7 @@ class AppErrorBoundary extends React.Component {
       return (
         <main className="flex min-h-screen items-center justify-center bg-[#060B19] px-4 text-center text-slate-100">
           <section className="max-w-md rounded-2xl border border-slate-700 bg-slate-900/90 p-8 shadow-2xl shadow-black/50 backdrop-blur-xl">
-            <h1 className="text-2xl font-bold text-white">IBIS Fleet could not load</h1>
+            <h1 className="text-2xl font-bold text-white">Ibis Mobility & Fleet Services could not load</h1>
             <p className="mt-3 text-slate-300">Something went wrong while opening the application. Reload the page to try again.</p>
             {this.state.errorMessage && (
               <pre role="alert" className="mt-4 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-rose-400/30 bg-rose-950/40 p-3 text-left text-sm text-rose-200">
