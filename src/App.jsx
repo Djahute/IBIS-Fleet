@@ -90,7 +90,11 @@ function playCameraProximityChime(audioContext) {
 }
 
 function vehicleSummary(vehicle) {
-  return `${vehicle.car_year} ${vehicle.car_model} — ${vehicle.transmission || 'Automatic'}`
+  if (!vehicle) return ANY_AVAILABLE_VEHICLE
+  const year = vehicle.car_year ?? ''
+  const model = vehicle.car_model || 'Fleet Vehicle'
+  const transmission = vehicle.transmission || 'Automatic'
+  return [year, model, '—', transmission].filter(Boolean).join(' ').replace(' — ', ' — ')
 }
 
 function vehiclePhotoObjectPath(photoUrl) {
@@ -312,16 +316,16 @@ function ApplyPage() {
     setDuplicateApplication(null)
     setForm((current) => ({ ...current, [key]: value }))
   }
+  const selectedVehicle = Array.isArray(vehicles)
+    ? vehicles.find((vehicle) => String(vehicle?.id || '') === String(selectedVehicleId || ''))
+    : null
   const selectedCategory = selectedVehicle?.vehicle_category || selectedCatalogModel?.category || (fleetCategory === 'Compact Cars' ? 'Compact Car' : fleetCategory === 'Electric Vehicles (EV)' ? 'Electric Vehicle (EV)' : fleetCategory === 'Motorbikes (Work & Pay)' ? 'Motorbike' : 'Compact Car')
   const selectedCondition = selectedVehicle?.condition || selectedCatalogModel?.condition || vehicleCondition
   const motorbikeSelected = selectedCategory === 'Motorbike'
   const evSelected = selectedCategory === 'Electric Vehicle (EV)'
   const rejected = licenseGate === 'No' || guarantorGate === 'No'
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
-  const categoryReady = !motorbikeSelected || motorbikeRulesAcknowledged
-  const evReady = !evSelected || evChargingReady
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
-  const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === selectedVehicleId)
   const portalPin = form.portal_pin || ghanaCardLastFour(form.ghana_card_number)
 
   useEffect(() => {
@@ -358,7 +362,14 @@ function ApplyPage() {
           setVehiclesError(VEHICLE_INVENTORY_FALLBACK_MESSAGE)
           return
         }
-        setVehicles(data || [])
+        setVehicles(Array.isArray(data) ? data.map((vehicle) => ({
+          ...vehicle,
+          vehicle_category: vehicle?.vehicle_category || 'Compact Car',
+          condition: vehicle?.condition || 'Slightly Used',
+          specs_summary: vehicle?.specs_summary || '',
+          car_model: vehicle?.car_model || 'Fleet Vehicle',
+          transmission: vehicle?.transmission || 'Automatic'
+        })) : [])
       })
       .catch((inventoryError) => {
         if (active) {
@@ -656,11 +667,11 @@ function ApplyPage() {
                 <h2 className="text-sm font-bold text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
                 <p className="mt-1 text-xs text-slate-400">Rates &amp; Deposit Confirmed Upon Lot Match</p>
                 <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
-                  {STANDARD_FLEET_CATALOG.filter((model) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && model.category === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && model.category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && model.category === 'Motorbike')).map((model) => {
+                  {STANDARD_FLEET_CATALOG.filter((model) => fleetCategory === 'All Fleet' || (fleetCategory === 'Compact Cars' && model?.category === 'Compact Car') || (fleetCategory === 'Electric Vehicles (EV)' && model?.category === 'Electric Vehicle (EV)') || (fleetCategory === 'Motorbikes (Work & Pay)' && model?.category === 'Motorbike')).map((model) => {
                     const selected = selectedCatalogModel?.name === model.name
                     return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-3 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
-                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-white">{model.name}</p><p className="mt-1 text-xs text-slate-300">{model.category}</p></div><span className="rounded-full border border-slate-600 px-2 py-1 text-[10px] font-bold text-slate-300">{vehicleCondition}</span></div>
-                      <p className="mt-2 text-xs leading-relaxed text-slate-300">{model.specs}</p>
+                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-white">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-xs text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="rounded-full border border-slate-600 px-2 py-1 text-[10px] font-bold text-slate-300">{vehicleCondition}</span></div>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-300">{model?.specs || 'Specifications confirmed upon lot match.'}</p>
                       <p className="mt-2 text-xs font-semibold text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
                     </button>
                   })}
@@ -668,11 +679,11 @@ function ApplyPage() {
               </div>
               {(selectedVehicle || selectedCatalogModel) && <section className="mt-4 rounded-xl border-2 border-amber-400/50 bg-amber-400/10 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Selected Vehicle Specification View</p>
-                <h2 className="mt-1 text-lg font-bold text-white">{selectedVehicle ? vehicleSummary(selectedVehicle) : selectedCatalogModel.name}</h2>
+                <h2 className="mt-1 text-lg font-bold text-white">{selectedVehicle ? vehicleSummary(selectedVehicle) : (selectedCatalogModel?.name || 'Fleet Model')}</h2>
                 <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                  <div><dt className="text-slate-400">Engine / Battery</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || selectedCatalogModel.specs.split(' • ')[0]}</dd></div>
-                  <div><dt className="text-slate-400">Fuel / Range</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || selectedCatalogModel.specs.split(' • ').slice(1, 3).join(' • ')}</dd></div>
-                  <div><dt className="text-slate-400">Transmission</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.transmission || (selectedCatalogModel.category === 'Electric Vehicle (EV)' ? 'Automatic' : 'See model specification')}</dd></div>
+                  <div><dt className="text-slate-400">Engine / Battery</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || (selectedCatalogModel?.specs || 'Specifications confirmed upon lot match').split(' • ')[0]}</dd></div>
+                  <div><dt className="text-slate-400">Fuel / Range</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || (selectedCatalogModel?.specs || '').split(' • ').slice(1, 3).join(' • ') || 'Confirmed upon lot match'}</dd></div>
+                  <div><dt className="text-slate-400">Transmission</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.transmission || (selectedCatalogModel?.category === 'Electric Vehicle (EV)' ? 'Automatic' : 'See model specification')}</dd></div>
                   <div><dt className="text-slate-400">Condition</dt><dd className="mt-1 font-semibold text-white">{selectedCondition}</dd></div>
                 </dl>
                 <p className="mt-3 text-sm font-bold text-amber-200">{selectedVehicle ? `Real Lot Rates: GHS ${money(selectedVehicle.driver_weekly_rate)} / Week · GHS ${money(selectedVehicle.driver_monthly_rate)} / Month` : 'Rates Quoted Upon Dealer Match'}</p>
@@ -1404,7 +1415,9 @@ function DriverPortalActions({ driver }) {
 
 function DriverPortalPreviewModal({ driver, vehicles, onClose }) {
   const [avatarFailed, setAvatarFailed] = useState(false)
-  const linkedVehicle = vehicles.find((vehicle) => String(vehicle.id) === String(driver.selected_vehicle_id))
+  const linkedVehicle = Array.isArray(vehicles)
+    ? vehicles.find((vehicle) => String(vehicle?.id || '') === String(driver?.selected_vehicle_id || ''))
+    : null
   const preferredVehicle = driver.preferred_vehicle || driver.preferred_car || (linkedVehicle ? vehicleSummary(linkedVehicle) : ANY_AVAILABLE_VEHICLE)
   const status = driver.vetting_status || 'Pending'
   const verified = ['Verified', 'Placed'].includes(status)
@@ -1544,8 +1557,20 @@ function AdminPage() {
         if (!active) return
         const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error
         if (firstError) { setError(firstError.message); return }
-        setDrivers(driverResult.data || [])
-        setVehicles(vehicleResult.data || [])
+        setDrivers(Array.isArray(driverResult.data) ? driverResult.data.map((driver) => ({
+          ...driver,
+          vehicle_category: driver?.vehicle_category || 'Compact Car',
+          vehicle_condition: driver?.vehicle_condition || 'Slightly Used',
+          ev_charging_ready: Boolean(driver?.ev_charging_ready)
+        })) : [])
+        setVehicles(Array.isArray(vehicleResult.data) ? vehicleResult.data.map((vehicle) => ({
+          ...vehicle,
+          vehicle_category: vehicle?.vehicle_category || 'Compact Car',
+          condition: vehicle?.condition || 'Slightly Used',
+          specs_summary: vehicle?.specs_summary || '',
+          car_model: vehicle?.car_model || 'Fleet Vehicle',
+          transmission: vehicle?.transmission || 'Automatic'
+        })) : [])
         setMetrics({ leads: leadsCount.count || 0, verified: verifiedCount.count || 0, placed: placedCount.count || 0, available: availableCount.count || 0 })
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : 'Operations data could not be loaded.')
@@ -2787,7 +2812,15 @@ function DealerPage() {
     const { data, error: verifyError } = await supabase.rpc('verify_dealer_showcase_pin', { p_pin: candidate })
     if (verifyError) throw verifyError
     if (!data?.ok) throw new Error(data?.error || 'Dealer Showcase verification failed.')
-    return Array.isArray(data?.drivers) ? data.drivers : []
+    return Array.isArray(data?.drivers)
+      ? data.drivers.map((driver) => ({
+          ...driver,
+          display_name: driver?.display_name || 'Verified Driver',
+          assigned_vehicle: driver?.assigned_vehicle || 'Any Available Fleet Vehicle',
+          vehicle_category: driver?.vehicle_category || 'Compact Car',
+          vehicle_condition: driver?.vehicle_condition || 'Slightly Used'
+        }))
+      : []
   }
 
   async function unlock(event) {

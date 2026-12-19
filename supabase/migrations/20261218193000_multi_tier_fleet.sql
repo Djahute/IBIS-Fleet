@@ -106,7 +106,7 @@ BEGIN
   v_vehicle_id := NULLIF(p_application->>'selected_vehicle_id', '');
   v_category := COALESCE(NULLIF(btrim(p_application->>'vehicle_category'), ''), 'Compact Car');
   v_condition := COALESCE(NULLIF(btrim(p_application->>'vehicle_condition'), ''), 'Slightly Used');
-  v_ev_ready := COALESCE(NULLIF(p_application->>'ev_charging_ready', '')::boolean, false);
+  v_ev_ready := LOWER(COALESCE(NULLIF(p_application->>'ev_charging_ready', ''), 'false')) IN ('true', '1', 'yes');
 
   IF v_category NOT IN ('Compact Car', 'Electric Vehicle (EV)', 'Motorbike') THEN
     RAISE EXCEPTION 'Invalid vehicle category.' USING ERRCODE = '22023';
