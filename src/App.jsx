@@ -447,7 +447,7 @@ function ListVehiclePage() {
                 </Field>
                 <label className="md:col-span-2 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-slate-200">
                   <input className="mt-1 h-4 w-4 shrink-0 accent-amber-500" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-                  <span>I confirm I am authorized to list this vehicle, it is commercially insurable, and it is ready for GPS/commercial fleet tracking.</span>
+                  <span>I confirm I own or am authorized to list this vehicle, my ownership documents are ready for review, it is commercially insurable, and it is ready for GPS/commercial fleet tracking.</span>
                 </label>
                 {error && <div className="md:col-span-2"><Notice error>{error}</Notice></div>}
                 <div className="flex flex-wrap gap-3 md:col-span-2">
@@ -458,6 +458,17 @@ function ListVehiclePage() {
             )}
           </div>
         </section>
+        <a
+          className="mx-auto mt-8 flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl sm:p-6"
+          href="https://wa.me/233592867978?text=Hello%20Ibis%20Mobility%20%26%20Fleet%20Services"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="WhatsApp Ibis Mobility & Fleet Services Weija Operations Desk"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
+          <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility &amp; Fleet Services — Weija Operations Desk</span>
+          <span className="block text-base font-bold leading-relaxed">059 286 7978</span>
+        </a>
       </main>
     </Shell>
   )
@@ -542,7 +553,7 @@ function WelcomeLanding() {
           </div>
         </section>
 
-        <a className="mt-6 flex items-center gap-4 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-4 text-white shadow-xl sm:p-5" href={APPLY_SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer">
+        <a className="mx-auto mt-6 flex max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl sm:p-6" href={APPLY_SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility & Fleet Services Weija Operations Desk</span>
@@ -978,6 +989,7 @@ function ApplyPage() {
                 </button>
               })}
             </nav>
+            {guidedStep === 1 && (
             <section id="apply-step-1" className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
@@ -1078,7 +1090,9 @@ function ApplyPage() {
                 <button type="button" className={buttonClass} onClick={() => { setGuidedStep(2); document.getElementById('apply-step-2')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>Continue to Identity &amp; KYC <ChevronRight size={18} /></button>
               </div>
             </section>
+            )}
 
+            {guidedStep === 2 && (
             <section id="apply-step-2" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
               <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
               <div className="p-5 sm:p-8">
@@ -1143,9 +1157,21 @@ function ApplyPage() {
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
                 </div>
-                <div id="apply-step-3" className="mt-7 mb-5 border-b border-slate-700 pb-3">
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 3: Driving Experience &amp; Guarantors</p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-300">Complete experience details and provide two credible guarantors.</p>
+                <div className="mt-6 flex flex-wrap justify-between gap-3">
+                  <button type="button" className={secondaryButtonClass} onClick={() => setGuidedStep(1)}>Back to Vehicle</button>
+                  <button type="button" className={buttonClass} onClick={() => setGuidedStep(3)}>Continue to Eligibility &amp; Guarantors <ChevronRight size={18} /></button>
+                </div>
+              </div>
+            </section>
+            )}
+
+            {guidedStep === 3 && (
+            <section id="apply-step-3" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5">
+              <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+              <div className="p-5 sm:p-8">
+                <div className="mb-5 border-b border-slate-700 pb-3">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 3: Eligibility &amp; 2 Guarantors</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-300">Complete eligibility details and provide two credible guarantors.</p>
                 </div>
                 {motorbikeSelected && <section className="mt-5 rounded-2xl border border-amber-400/40 bg-amber-50 p-4 text-slateink">
                   <h3 className="font-bold text-navy">Work &amp; Pay Motorbike Program Rules</h3>
@@ -1230,16 +1256,20 @@ function ApplyPage() {
                   <Link className={`${buttonClass} mt-3`} to="/driver-portal">Open Driver Portal and Check Status</Link>
                 </div>}
                 {error && !duplicateApplication?.exists && <div className="mt-4"><Notice error>{error}</Notice></div>}
-                <button className={`${buttonClass} mt-5 w-full sm:w-auto`} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Application'}<ChevronRight size={18} /></button>
+                <div className="mt-5 flex flex-wrap justify-between gap-3">
+                  <button type="button" className={secondaryButtonClass} onClick={() => setGuidedStep(2)}>Back to Identity</button>
+                  <button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Application'}<ChevronRight size={18} /></button>
+                </div>
               </div>
             </section>
+            )}
             </>
             )}
           </form>
         )}
         <footer className="mt-8">
           <a
-            className="flex w-full items-center gap-4 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-4 text-left text-white shadow-xl shadow-green-950/20 transition hover:border-green-300/70 hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/30 sm:p-5"
+            className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl shadow-green-950/20 transition hover:border-green-300/70 hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/30 sm:p-6"
             href={APPLY_SUPPORT_WHATSAPP_URL}
             target="_blank"
             rel="noreferrer"

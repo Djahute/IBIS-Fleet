@@ -49,8 +49,8 @@ SELECT
   approval_status,
   owner_type
 FROM public.vehicles
-WHERE status = 'Available'
-  AND approval_status = 'approved';
+WHERE lower(status) = 'available'
+  AND lower(approval_status) = 'approved';
 
 REVOKE ALL PRIVILEGES ON TABLE public.available_vehicles FROM PUBLIC, anon;
 GRANT SELECT ON TABLE public.available_vehicles TO anon, authenticated;
