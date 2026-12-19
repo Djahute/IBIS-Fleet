@@ -3,11 +3,23 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          supabase: ['@supabase/supabase-js'],
+          icons: ['lucide-react'],
+          receipt: ['html2canvas', 'react-signature-canvas']
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['ibis-logo.jpg'],
+      includeAssets: ['ibis-logo.jpg', 'ibis-192.png', 'ibis-512.png'],
       manifest: {
         name: 'Ibis Mobility & Fleet Services',
         short_name: 'Ibis Mobility & Fleet Services',
@@ -23,15 +35,15 @@ export default defineConfig({
             purpose: 'any'
           },
           {
-            src: '/ibis-logo.jpg',
+            src: '/ibis-192.png',
             sizes: '192x192',
-            type: 'image/jpeg',
+            type: 'image/png',
             purpose: 'any maskable'
           },
           {
-            src: '/ibis-logo.jpg',
+            src: '/ibis-512.png',
             sizes: '512x512',
-            type: 'image/jpeg',
+            type: 'image/png',
             purpose: 'any maskable'
           }
         ]

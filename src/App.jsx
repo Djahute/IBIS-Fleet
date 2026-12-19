@@ -173,6 +173,13 @@ function isValidGhanaPhoneNumber(phone) {
   return /^233\d{9}$/.test(normalizeGhanaPhoneNumber(phone))
 }
 
+function normalizeInternationalWhatsApp(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('0')) return `233${digits.slice(1)}`
+  return digits
+}
+
 function csvCell(value) {
   let text = String(value ?? '')
   if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`
@@ -269,7 +276,7 @@ function Shell({ title, children, back, portalLink = false }) {
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
-        <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
@@ -364,6 +371,7 @@ function LegacyListVehiclePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const submissionInProgress = useRef(false)
   const [vehiclePhoto, setVehiclePhoto] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
 
@@ -455,6 +463,7 @@ function LegacyListVehiclePage() {
       }
       setSubmitted(true)
     } catch (submitError) {
+      if (photoPath) await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
       setError(submitError instanceof Error ? submitError.message : 'The vehicle could not be submitted.')
     } finally {
       setBusy(false)
@@ -685,11 +694,24 @@ function ListVehiclePage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (submissionInProgress.current) return
     setError('')
     if (!confirmed) { setError('Confirm ownership, registration, insurance and GPS readiness before submitting.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
+    submissionInProgress.current = true
     setBusy(true)
+    let photoPath = ''
     try {
+      let photoUrl = ''
+      if (vehiclePhoto) {
+        const compressedPhoto = await compressImage(vehiclePhoto)
+        photoPath = `owner-submissions/${crypto.randomUUID()}.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from(VEHICLE_PHOTO_BUCKET)
+          .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+        if (uploadError) throw uploadError
+        photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+      }
       const { data: vehicleId, error: submitError } = await supabase.rpc('submit_owner_vehicle', {
         p_owner_type: ownerTrack,
         p_dealer_name: form.dealer_name.trim(),
@@ -720,21 +742,20 @@ function ListVehiclePage() {
         p_diaspora_owner_name: form.diaspora_owner_name,
         p_diaspora_owner_phone: form.diaspora_owner_phone,
         p_diaspora_owner_email: form.diaspora_owner_email,
-        p_diaspora_postal_code: form.diaspora_postal_code
+        p_diaspora_postal_code: form.diaspora_postal_code,
+        p_photo_url: photoUrl || null
       })
-      if (submitError) throw submitError
-      if (vehiclePhoto && vehicleId) {
-        const compressedPhoto = await compressImage(vehiclePhoto)
-        const photoPath = `${vehicleId}/${crypto.randomUUID()}.jpg`
-        const { error: uploadError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
-        if (uploadError) throw new Error(`Vehicle submitted, but photo upload failed: ${uploadError.message}`)
-        const photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
-        await supabase.from('vehicles').update({ photo_url: photoUrl }).eq('id', vehicleId)
+      if (submitError) {
+        if (photoPath) await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
+        throw submitError
       }
+      if (!vehicleId) throw new Error('The vehicle was submitted, but the submission record could not be confirmed.')
       setSubmitted(true)
     } catch (submitError) {
+      if (photoPath) await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
       setError(submitError instanceof Error ? submitError.message : 'The vehicle could not be submitted.')
     } finally {
+      submissionInProgress.current = false
       setBusy(false)
     }
   }
@@ -953,11 +974,20 @@ function WelcomeLanding() {
 }
 
 function ApplyPage() {
-  const APPLY_DRAFT_KEY = 'ibis-fleet-apply-draft-v1'
+  const APPLY_DRAFT_KEY = 'ibis-mobility-apply-draft-v2'
   const loadApplyDraft = () => {
     try {
-      const saved = JSON.parse(window.localStorage.getItem(APPLY_DRAFT_KEY) || '{}')
-      return saved && typeof saved === 'object' ? saved : {}
+      const savedRaw = window.localStorage.getItem(APPLY_DRAFT_KEY)
+        || window.localStorage.getItem('ibis-fleet-apply-draft-v1')
+        || '{}'
+      const saved = JSON.parse(savedRaw)
+      if (!saved || typeof saved !== 'object') return {}
+      const guidedStep = [1, 2, 3].includes(Number(saved.guidedStep)) ? Number(saved.guidedStep) : 1
+      const draftForm = saved.form && typeof saved.form === 'object' ? saved.form : {}
+      const safeForm = Object.fromEntries(
+        Object.entries(draftForm).map(([key, value]) => [key, typeof value === 'string' ? value : ''])
+      )
+      return { ...saved, guidedStep, form: safeForm }
     } catch {
       return {}
     }
@@ -1805,8 +1835,9 @@ function DriverPortalPage() {
     cameras.forEach((camera) => {
       const distance = haversineDistanceMeters(gps.latitude, gps.longitude, Number(camera.latitude), Number(camera.longitude))
       const id = String(camera.id)
+      if (gps.accuracy != null && gps.accuracy > 100) alertedCameraIds.current.delete(id)
       if (distance > 450) alertedCameraIds.current.delete(id)
-      if (distance <= 400 && !alertedCameraIds.current.has(id) && soundEnabled) {
+      if (distance <= 400 && !(gps.accuracy != null && gps.accuracy > 100) && !alertedCameraIds.current.has(id) && soundEnabled) {
         const played = playCameraProximityChime(audioContextRef.current)
         if (played) alertedCameraIds.current.add(id)
       }
@@ -1819,12 +1850,13 @@ function DriverPortalPage() {
   }, [])
 
   function enableProximitySound() {
-    if (!window.AudioContext) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) {
       setSoundError('This browser does not support Web Audio proximity alerts.')
       return
     }
     try {
-      if (!audioContextRef.current) audioContextRef.current = new window.AudioContext()
+      if (!audioContextRef.current) audioContextRef.current = new AudioContextClass()
       audioContextRef.current.resume()
         .then(() => {
           setSoundEnabled(true)
@@ -1894,6 +1926,11 @@ function DriverPortalPage() {
         })
       })
       const { coords } = location
+      if (coords.accuracy != null && coords.accuracy > 1000) {
+        setSosError(`GPS accuracy is too low (±${Math.round(coords.accuracy)}m). Move outdoors and try again, or call emergency services directly.`)
+        setSosBusy(false)
+        return
+      }
       const { data, error: alertError } = await supabase.rpc('trigger_driver_sos', {
         p_phone: phone,
         p_pin: pin,
@@ -3300,7 +3337,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
           vehicle.photo_url
         ])
       ]
-      downloadCsv(`ibis-fleet-lot-vehicles-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+      downloadCsv(`ibis-mobility-lot-vehicles-${new Date().toISOString().slice(0, 10)}.csv`, rows)
     } catch (exportError) {
       setBulkError(exportError instanceof Error ? `Vehicle CSV export failed: ${exportError.message}` : 'Vehicle CSV export failed.')
     }
@@ -3616,7 +3653,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
                   <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
                     <p className="font-bold text-amber-900">Diaspora Owner</p>
                     <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
-                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${normalizeInternationalWhatsApp(vehicle.diaspora_owner_phone)}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
                     {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
                     {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
                     {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
@@ -3841,7 +3878,7 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
               <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
                 <p className="font-bold text-amber-900">Diaspora Owner</p>
                 <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
-                {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${String(vehicle.diaspora_owner_phone).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${normalizeInternationalWhatsApp(vehicle.diaspora_owner_phone)}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
                 {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
                 {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
                 {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
@@ -4005,7 +4042,7 @@ function AgreementModal({ driver, onClose }) {
     setBusy(true)
     try {
       const timestamp = new Date().toISOString()
-      const reference = `IBIS-PL-${timestamp.replace(/\D/g, '').slice(0, 14)}-${String(driver.id).replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase()}`
+      const reference = `IMFS-PL-${timestamp.replace(/\D/g, '').slice(0, 14)}-${String(driver.id).replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase()}`
       setReceiptMetadata({
         reference,
         issuedAt: `${timestamp.slice(0, 10)} ${timestamp.slice(11, 19)} GMT`
@@ -4074,6 +4111,10 @@ function App() {
       setInstallPrompt(event)
     }
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setInstallDismissed(true)
+    }
+    window.addEventListener('keydown', handleEscape)
     const handleToast = (event) => {
       setToast(String(event.detail || ''))
       window.clearTimeout(window.__ibisToastTimer)
@@ -4082,6 +4123,7 @@ function App() {
     window.addEventListener('ibis-toast', handleToast)
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+      window.removeEventListener('keydown', handleEscape)
       window.removeEventListener('ibis-toast', handleToast)
     }
   }, [])

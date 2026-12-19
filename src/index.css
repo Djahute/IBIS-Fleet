@@ -498,6 +498,22 @@ body {
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
+@media (max-width: 375px) {
+  .app-header nav {
+    width: 100%;
+  }
+  .app-header nav a {
+    min-height: 44px;
+  }
+  .app-shell button,
+  .app-shell a[role="button"],
+  .app-shell label[class*="cursor-pointer"] {
+    min-height: 44px;
+  }
+  .app-shell [class~="grid-cols-2"] {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+}
 select {
   appearance: none;
   padding-right: 2.75rem;
