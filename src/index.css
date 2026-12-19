@@ -238,6 +238,98 @@ body {
   .welcome-landing {
     isolation: isolate;
   }
+  .ibis-logo-frame {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    touch-action: pan-y;
+    border: 2px solid #d7ad42;
+    border-radius: 9999px;
+    background: #060b19;
+    box-shadow:
+      0 0 0 1px rgba(253, 230, 138, .22),
+      0 6px 16px rgba(245, 158, 11, .18),
+      0 0 24px rgba(245, 158, 11, .12);
+    transform: perspective(600px) rotateX(var(--ibis-rotate-x, 0deg)) rotateY(var(--ibis-rotate-y, 0deg));
+    transform-style: preserve-3d;
+    transition: transform .16s ease-out, box-shadow .22s ease, border-color .22s ease;
+    will-change: transform;
+  }
+  .ibis-logo-frame img {
+    position: relative;
+    z-index: 1;
+    border-radius: inherit;
+    background: #060b19;
+  }
+  .ibis-logo-frame::before {
+    position: absolute;
+    inset: -35%;
+    z-index: 2;
+    border-radius: inherit;
+    background:
+      radial-gradient(circle at var(--ibis-specular-x, 50%) var(--ibis-specular-y, 50%), rgba(255, 255, 255, .55), rgba(255, 247, 183, .18) 12%, transparent 28%);
+    content: "";
+    opacity: .38;
+    pointer-events: none;
+    transition: opacity .18s ease;
+  }
+  .ibis-logo-frame::after {
+    position: absolute;
+    top: -65%;
+    bottom: -65%;
+    left: -95%;
+    z-index: 3;
+    width: 42%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent 8%, rgba(255, 252, 210, .12) 28%, rgba(255, 248, 180, .82) 48%, rgba(245, 158, 11, .24) 62%, transparent 92%);
+    filter: blur(1px);
+    content: "";
+    pointer-events: none;
+    transform: rotate(18deg);
+    animation: ibisGoldSweep 4.8s cubic-bezier(.45, .05, .55, .95) infinite;
+  }
+  .ibis-logo-frame:hover,
+  .ibis-logo-frame:active {
+    border-color: #fde68a;
+    box-shadow:
+      0 0 0 1px rgba(253, 230, 138, .42),
+      0 10px 22px rgba(245, 158, 11, .28),
+      0 0 30px rgba(251, 191, 36, .38);
+  }
+  .ibis-logo-frame:hover::before,
+  .ibis-logo-frame:active::before {
+    opacity: .72;
+  }
+  .ibis-logo-reveal {
+    animation: ibisLogoReveal .78s cubic-bezier(.22, 1, .36, 1);
+  }
+  @keyframes ibisGoldSweep {
+    0%, 62% {
+      left: -95%;
+      opacity: 0;
+    }
+    68% {
+      opacity: .9;
+    }
+    88% {
+      left: 155%;
+      opacity: .55;
+    }
+    100% {
+      left: 155%;
+      opacity: 0;
+    }
+  }
+  @keyframes ibisLogoReveal {
+    0% {
+      opacity: 0;
+      transform: perspective(600px) scale(.78) rotateY(-18deg) translateY(12px);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
   .welcome-hero {
     background:
       radial-gradient(circle at 50% 18%, rgba(245, 158, 11, .16), transparent 24%),
@@ -350,8 +442,13 @@ body {
     .welcome-orbit::before,
     .welcome-orbit::after,
     .welcome-orbit img,
-    .welcome-streaks span {
+    .welcome-streaks span,
+    .ibis-logo-frame,
+    .ibis-logo-frame::before,
+    .ibis-logo-frame::after,
+    .ibis-logo-reveal {
       animation: none !important;
+      transition: none !important;
     }
   }
 .app-shell .signature-canvas {

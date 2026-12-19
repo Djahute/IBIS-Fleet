@@ -236,7 +236,7 @@ function Shell({ title, children, back, portalLink = false }) {
           <div className="flex min-w-0 items-center gap-3">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="IBIS Fleet">
-              <IbisLogo className="h-12 w-[210px] sm:h-14 sm:w-[245px]" />
+              <IbisLogo className="h-10 w-[210px] sm:w-[245px]" />
             </button>
           </div>
           <div className="hidden items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 sm:flex">
@@ -326,8 +326,8 @@ function WelcomeLanding() {
       <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
         <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
         <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-10 lg:p-14">
-          <div className="welcome-orbit mx-auto flex h-32 w-32 items-center justify-center rounded-full sm:h-40 sm:w-40">
-            <IbisLogo className="h-[96px] w-[96px] justify-center" emblemOnly />
+          <div className="welcome-orbit mx-auto flex h-36 w-36 items-center justify-center rounded-full sm:h-44 sm:w-44">
+            <IbisLogo className="h-[112px] w-[112px] justify-center sm:h-[120px] sm:w-[120px]" emblemOnly />
           </div>
           <p className="mt-7 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
           <h1 className="mx-auto mt-4 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">

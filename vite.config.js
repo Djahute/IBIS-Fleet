@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['ibis-icon.svg'],
+      includeAssets: ['ibis-logo.jpg'],
       manifest: {
         name: 'IBIS Fleet',
         short_name: 'IBIS Fleet',
@@ -17,21 +17,21 @@ export default defineConfig({
         theme_color: '#060B19',
         icons: [
           {
-            src: '/ibis-icon.svg',
+            src: '/ibis-logo.jpg',
             sizes: '128x128',
-            type: 'image/svg+xml',
+            type: 'image/jpeg',
             purpose: 'any'
           },
           {
-            src: '/ibis-icon.svg',
+            src: '/ibis-logo.jpg',
             sizes: '192x192',
-            type: 'image/svg+xml',
+            type: 'image/jpeg',
             purpose: 'any maskable'
           },
           {
-            src: '/ibis-icon.svg',
+            src: '/ibis-logo.jpg',
             sizes: '512x512',
-            type: 'image/svg+xml',
+            type: 'image/jpeg',
             purpose: 'any maskable'
           }
         ]

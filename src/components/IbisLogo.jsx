@@ -1,33 +1,51 @@
+import { useRef, useState } from 'react'
+
 export default function IbisLogo({ className = '', emblemOnly = false }) {
+  const frameRef = useRef(null)
+  const [tilt, setTilt] = useState({ x: 0, y: 0, px: 50, py: 50 })
+
+  function handlePointerMove(event) {
+    const frame = frameRef.current
+    if (!frame) return
+    const bounds = frame.getBoundingClientRect()
+    const px = Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100))
+    const py = Math.max(0, Math.min(100, ((event.clientY - bounds.top) / bounds.height) * 100))
+    setTilt({
+      x: ((py - 50) / 50) * -7,
+      y: ((px - 50) / 50) * 7,
+      px,
+      py,
+    })
+  }
+
+  function resetTilt() {
+    setTilt({ x: 0, y: 0, px: 50, py: 50 })
+  }
+
+  const frameSize = emblemOnly ? 'h-full w-full' : 'h-10 w-10 shrink-0'
+
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 ${className}`}>
-      <svg
-        className={emblemOnly ? 'h-full w-full' : 'h-12 w-12 shrink-0 sm:h-14 sm:w-14'}
-        viewBox="0 0 128 128"
-        role="img"
-        aria-label="IBIS Fleet shield emblem"
+    <div className={`ibis-logo flex min-w-0 items-center gap-2.5 ${className}`}>
+      <div
+        ref={frameRef}
+        className={`ibis-logo-frame ibis-logo-reveal ${frameSize}`}
+        style={{
+          '--ibis-rotate-x': `${tilt.x}deg`,
+          '--ibis-rotate-y': `${tilt.y}deg`,
+          '--ibis-specular-x': `${tilt.px}%`,
+          '--ibis-specular-y': `${tilt.py}%`,
+        }}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={resetTilt}
+        onPointerCancel={resetTilt}
       >
-        <defs>
-          <linearGradient id="ibis-gold" x1="18" y1="12" x2="110" y2="116" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#FDE68A" />
-            <stop offset="0.48" stopColor="#F59E0B" />
-            <stop offset="1" stopColor="#B45309" />
-          </linearGradient>
-          <linearGradient id="ibis-surface" x1="64" y1="18" x2="64" y2="112" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#111C32" />
-            <stop offset="1" stopColor="#060B19" />
-          </linearGradient>
-        </defs>
-        <circle cx="64" cy="64" r="58" fill="url(#ibis-gold)" />
-        <circle cx="64" cy="64" r="51" fill="#060B19" stroke="#FDE68A" strokeWidth="3" />
-        <circle cx="64" cy="64" r="45" fill="url(#ibis-surface)" stroke="#F59E0B" strokeWidth="2" />
-        {/* Sacred Ibis profile: elongated neck, downward beak, spread wing, and standing legs */}
-        <path d="M82 25c-9 0-17 5-21 12-5 9-3 18 4 24 7 6 11 14 8 24-3 11-15 19-28 23" fill="none" stroke="#FDE68A" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M82 25c7 1 14 5 18 11-8 0-14 3-19 8" fill="none" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="73" cy="30" r="3.5" fill="#060B19" />
-        <path d="M81 78c13 4 22 12 29 24-15-2-28-8-38-17" fill="#F59E0B" stroke="#FDE68A" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M67 96c-2 8-2 13 1 20M57 99c-5 6-6 12-5 19M68 116h11M52 118h10" fill="none" stroke="#FDE68A" strokeWidth="5" strokeLinecap="round" />
-      </svg>
+        <img
+          className="h-full w-full object-contain"
+          src="/ibis-logo.jpg"
+          alt="IBIS Fleet shield emblem"
+          draggable="false"
+        />
+      </div>
       {!emblemOnly && (
         <span className="whitespace-nowrap text-xl font-black tracking-[0.08em] text-white sm:text-2xl">
           IBIS <span className="bg-gradient-to-r from-[#FDE68A] to-[#F59E0B] bg-clip-text text-transparent">FLEET</span>
