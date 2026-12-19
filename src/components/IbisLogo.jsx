@@ -18,15 +18,15 @@ export default function IbisLogo({ className = '', emblemOnly = false }) {
             <stop offset="1" stopColor="#060B19" />
           </linearGradient>
         </defs>
-        <path d="M64 7 112 27v34c0 31-19 50-48 60-29-10-48-29-48-60V27L64 7Z" fill="url(#ibis-gold)" />
-        <path d="M64 14 105 31v30c0 27-16 43-41 52-25-9-41-25-41-52V31l41-17Z" fill="#060B19" stroke="#FDE68A" strokeWidth="2" />
-        <path d="M64 21 98 35v26c0 22-12 36-34 44-22-8-34-22-34-44V35l34-14Z" fill="url(#ibis-surface)" />
-        <path d="M73 37c-10-9-25-4-29 8-3 10 3 18 12 22 8 4 12 9 9 18-3 10-13 17-24 20" fill="none" stroke="#FDE68A" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M72 37c7 2 12 7 14 13-7-1-13 1-18 6" fill="none" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" />
-        <circle cx="55" cy="45" r="4" fill="#060B19" />
-        <path d="M43 47c-7 4-12 10-15 18 9-4 18-5 27-2" fill="#F59E0B" />
-        <path d="M41 105c15-1 31-6 44-15" fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" />
-        <path d="M51 94 35 112M56 96l-9 17M73 91l16 14" fill="none" stroke="#FDE68A" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="64" cy="64" r="58" fill="url(#ibis-gold)" />
+        <circle cx="64" cy="64" r="51" fill="#060B19" stroke="#FDE68A" strokeWidth="3" />
+        <circle cx="64" cy="64" r="45" fill="url(#ibis-surface)" stroke="#F59E0B" strokeWidth="2" />
+        {/* Sacred Ibis profile: elongated neck, downward beak, spread wing, and standing legs */}
+        <path d="M82 25c-9 0-17 5-21 12-5 9-3 18 4 24 7 6 11 14 8 24-3 11-15 19-28 23" fill="none" stroke="#FDE68A" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M82 25c7 1 14 5 18 11-8 0-14 3-19 8" fill="none" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="73" cy="30" r="3.5" fill="#060B19" />
+        <path d="M81 78c13 4 22 12 29 24-15-2-28-8-38-17" fill="#F59E0B" stroke="#FDE68A" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M67 96c-2 8-2 13 1 20M57 99c-5 6-6 12-5 19M68 116h11M52 118h10" fill="none" stroke="#FDE68A" strokeWidth="5" strokeLinecap="round" />
       </svg>
       {!emblemOnly && (
         <span className="whitespace-nowrap text-xl font-black tracking-[0.08em] text-white sm:text-2xl">
