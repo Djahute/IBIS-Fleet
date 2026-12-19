@@ -9,10 +9,18 @@ import {
 import { supabase, supabaseSetupMessage } from './supabase'
 import IbisLogo from './components/IbisLogo'
 
-const areas = ['Weija', 'McCarthy Hill', 'Mallam', 'Gbawe', 'Kasoa', 'Dansoman', 'Spintex', 'Other']
+const GREATER_ACCRA_ZONES = {
+  'West Accra': ['Weija', 'Gbawe', 'McCarthy Hill', 'Mallam', 'Bortianor', 'Kasoa'],
+  'North & N1 Corridor': ['Achimota', 'Lapaz', 'Apenkwa', 'Dzorwulu', 'Dome', 'Haatso', 'Pokuase', 'Amasaman'],
+  'East & Spintex Hub': ['East Legon', 'Airport Residential', 'Spintex', 'Madina', 'Adenta', 'Ashaley Botwe'],
+  'Central & Coastal': ['Dansoman', 'Kaneshie', 'Circle', 'Osu', 'Labadi'],
+  'Tema & Harbour Corridor': ['Tema (Comm. 1–25)', 'Sakumono', 'Lashibi', 'Ashaiman']
+}
+const GREATER_ACCRA_LOCATIONS = Object.values(GREATER_ACCRA_ZONES).flat()
+const areas = GREATER_ACCRA_LOCATIONS
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
 const paymentChoices = ['Daily', 'Weekly', 'Monthly']
-const locations = ['Weija', 'Mallam', 'Kasoa', 'Spintex', 'Other']
+const locations = GREATER_ACCRA_LOCATIONS
 const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const vehicleFormStatuses = ['Available', 'Reserved']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
@@ -324,7 +332,7 @@ function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onTog
   )
 }
 
-function ListVehiclePage() {
+function LegacyListVehiclePage() {
   const [ownerType, setOwnerType] = useState('Private Car Owner')
   const [form, setForm] = useState({
     dealer_name: '',
@@ -571,6 +579,246 @@ function ListVehiclePage() {
           <span className="flex h-12 w-12 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
           <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility &amp; Fleet Services — Weija Operations Desk</span>
           <span className="block text-base font-bold leading-relaxed">059 286 7978</span>
+        </a>
+      </main>
+    </Shell>
+  )
+}
+
+function ListVehiclePage() {
+  const OWNER_TRACKS = [
+    ['Private Car Owner (Ghana)', '1', 'Private Car Owner', 'Compact cars & EVs'],
+    ['Private Motorbike Owner (Ghana)', '2', 'Private Motorbike Owner', 'Commercial bikes'],
+    ['Diaspora / Overseas Vehicle Owner', '3', 'Diaspora / Overseas Owner', 'Local caretaker & overseas owner'],
+    ['Commercial Dealership / Lot', '4', 'Commercial Dealership', 'Showroom & lot inventory'],
+  ]
+  const [ownerTrack, setOwnerTrack] = useState('')
+  const [form, setForm] = useState({
+    dealer_name: '', dealer_phone: '', lot_location: '', vehicle_category: 'Compact Car',
+    condition: 'Slightly Used', make_model_year: '', specs_summary: '', base_deposit: '',
+    base_weekly_rate: '', contract_months: '24', insurance_gps_terms: 'GPS tracking and comprehensive commercial insurance required',
+    owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
+    diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+    has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
+    inspection_lat: null, inspection_lng: null, google_maps_url: ''
+  })
+  const [confirmed, setConfirmed] = useState(false)
+  const [vehiclePhoto, setVehiclePhoto] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview)
+  }, [photoPreview])
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  function chooseTrack(track) {
+    setOwnerTrack(track)
+    setSubmitted(false)
+    setError('')
+    setConfirmed(false)
+    setForm((current) => ({
+      ...current,
+      vehicle_category: track === 'Private Motorbike Owner (Ghana)' ? 'Motorbike'
+        : track === 'Private Car Owner (Ghana)' ? 'Compact Car'
+          : 'Compact Car',
+      make_model_year: track === 'Private Motorbike Owner (Ghana)' ? 'Haojue 115 / 125 2024'
+        : track === 'Private Car Owner (Ghana)' ? 'Toyota Vitz 2021'
+          : '',
+      owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
+      diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+      has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
+      inspection_lat: null, inspection_lng: null, google_maps_url: ''
+    }))
+  }
+
+  function choosePhoto(event) {
+    const file = event.target.files?.[0]
+    if (!file) { setVehiclePhoto(null); setPhotoPreview(''); return }
+    if (!file.type.startsWith('image/')) { setError('Choose a valid image file for the vehicle photo.'); return }
+    setError('')
+    setVehiclePhoto(file)
+    setPhotoPreview(URL.createObjectURL(file))
+  }
+
+  function pinInspectionLocation() {
+    if (!navigator.geolocation) { setError('Location services are not supported by this browser.'); return }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude
+        const lng = position.coords.longitude
+        setForm((current) => ({
+          ...current,
+          inspection_lat: lat,
+          inspection_lng: lng,
+          google_maps_url: `https://maps.google.com/?q=${lat},${lng}`
+        }))
+        setError('')
+      },
+      () => setError('We could not access this device location. Enable location permission and try again.')
+    )
+  }
+
+  function presetCategories() {
+    if (ownerTrack === 'Private Motorbike Owner (Ghana)') return ['Motorbike']
+    if (ownerTrack === 'Private Car Owner (Ghana)') return ['Compact Car', 'Electric Vehicle (EV)']
+    return ['Compact Car', 'Electric Vehicle (EV)', 'Motorbike']
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    if (!confirmed) { setError('Confirm ownership, registration, insurance and GPS readiness before submitting.'); return }
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    try {
+      const { data: vehicleId, error: submitError } = await supabase.rpc('submit_owner_vehicle', {
+        p_owner_type: ownerTrack,
+        p_dealer_name: form.dealer_name.trim(),
+        p_dealer_phone: form.dealer_phone.trim(),
+        p_lot_location: form.lot_location.trim(),
+        p_vehicle_category: form.vehicle_category,
+        p_condition: form.condition,
+        p_make_model_year: form.make_model_year.trim(),
+        p_specs_summary: form.specs_summary.trim(),
+        p_base_deposit: Number(form.base_deposit || 0),
+        p_base_weekly_rate: Number(form.base_weekly_rate || 0),
+        p_contract_months: Number(form.contract_months),
+        p_insurance_gps_terms: form.insurance_gps_terms.trim(),
+        p_owner_ghana_card: form.owner_ghana_card.trim(),
+        p_plate_number: form.plate_number.trim(),
+        p_owner_home_address: form.owner_home_address.trim(),
+        p_digital_address: form.digital_address.trim(),
+        p_diaspora_country: form.diaspora_country.trim(),
+        p_overseas_home_address: form.overseas_home_address.trim(),
+        p_local_caretaker_name: form.local_caretaker_name.trim(),
+        p_local_caretaker_phone: form.local_caretaker_phone.trim(),
+        p_has_form_c: form.has_form_c,
+        p_has_commercial_insurance: form.has_commercial_insurance,
+        p_has_gps_tracker: form.has_gps_tracker,
+        p_inspection_lat: form.inspection_lat,
+        p_inspection_lng: form.inspection_lng,
+        p_google_maps_url: form.google_maps_url
+      })
+      if (submitError) throw submitError
+      if (vehiclePhoto && vehicleId) {
+        const compressedPhoto = await compressImage(vehiclePhoto)
+        const photoPath = `${vehicleId}/${crypto.randomUUID()}.jpg`
+        const { error: uploadError } = await supabase.storage.from(VEHICLE_PHOTO_BUCKET).upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
+        if (uploadError) throw new Error(`Vehicle submitted, but photo upload failed: ${uploadError.message}`)
+        const photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+        await supabase.from('vehicles').update({ photo_url: photoUrl }).eq('id', vehicleId)
+      }
+      setSubmitted(true)
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'The vehicle could not be submitted.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const presets = STANDARD_FLEET_CATALOG.filter((model) => presetCategories().includes(model.category))
+  const isGhanaTrack = ownerTrack === 'Private Car Owner (Ghana)' || ownerTrack === 'Private Motorbike Owner (Ghana)'
+  const isDiaspora = ownerTrack === 'Diaspora / Overseas Vehicle Owner'
+  const isDealer = ownerTrack === 'Commercial Dealership / Lot'
+
+  return (
+    <Shell title="Vehicle Intake" portalLink>
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <section className="overflow-hidden rounded-[2rem] border border-amber-400/30 shadow-2xl shadow-black/40">
+          <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+          <div className="bg-[#0B1120] p-6 sm:p-8">
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-amber-300">Greater Accra &amp; Diaspora Operations</p>
+            <h1 className="mt-3 text-3xl font-black text-white sm:text-4xl">List Your Car or Bike</h1>
+            {!ownerTrack ? (
+              <div className="mt-7 grid gap-4 md:grid-cols-2">
+                {OWNER_TRACKS.map(([track, number, title, detail]) => (
+                  <button key={track} type="button" onClick={() => chooseTrack(track)} className="group rounded-2xl border border-slate-700 bg-slate-900/70 p-5 text-left transition hover:border-amber-400/70 hover:bg-amber-400/5">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400 font-black text-slate-950">{number}</span>
+                    <h2 className="mt-4 text-lg font-black text-white">{title}</h2>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail}</p>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              submitted ? (
+                <div className="mt-7 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-6 text-center">
+                  <CircleCheck className="mx-auto text-emerald-300" size={38} />
+                  <h2 className="mt-3 text-xl font-bold text-white">Submission received</h2>
+                  <p className="mt-2 text-sm text-slate-300">Your vehicle is pending Admin review.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="mt-6 flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-amber-200">{ownerTrack}</p>
+                    <button type="button" className={secondaryButtonClass} onClick={() => setOwnerTrack('')}>← Switch Owner Track</button>
+                  </div>
+                  <form className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2" onSubmit={submit}>
+                    {isGhanaTrack && (
+                      <>
+                        <Field label={ownerTrack.includes('Motorbike') ? 'Bike Owner Full Name' : 'Owner Full Name'}><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
+                        <Field label="Owner Ghana Card"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} placeholder="GHA-XXXXXXXXX-X" pattern="GHA-[0-9]{9}-[0-9]" required /></Field>
+                        <Field label="Ghana Phone / WhatsApp" icon={Phone}><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} placeholder="059 286 7978" required /></Field>
+                        <Field label={ownerTrack.includes('Motorbike') ? 'Bike Plate / Chassis No.' : 'Car Plate No.'}><input className={inputClass} value={form.plate_number} onChange={update('plate_number')} required /></Field>
+                        <div className="md:col-span-2"><Field label="Residential Home Address in Ghana"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
+                      </>
+                    )}
+                    {isDiaspora && (
+                      <>
+                        <Field label="Owner Full Name"><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
+                        <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} required /></Field>
+                        <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} required><option value="">Select country</option>{['UK','USA','Canada','Germany','Netherlands','Other'].map((country) => <option key={country}>{country}</option>)}</select></Field>
+                        <Field label="International WhatsApp Number"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} placeholder="+44 ..." required /></Field>
+                        <div className="md:col-span-2"><Field label="Overseas Residential Home Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} required /></Field></div>
+                        <Field label="Local Caretaker / Custodian Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} required /></Field>
+                        <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} required /></Field>
+                        <Field label="Accra Compound / Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                      </>
+                    )}
+                    {isDealer && (
+                      <>
+                        <Field label="Dealership / Lot Name"><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
+                        <Field label="Lot Manager Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
+                        <div className="md:col-span-2"><Field label="Showroom Business Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
+                        <Field label="Showroom Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                      </>
+                    )}
+                    {!isDealer && <Field label="Greater Accra Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>}
+                    <Field label={isDealer ? 'GhanaPostGPS Address' : 'GhanaPostGPS Digital Address'}><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>
+                    <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}>{presetCategories().map((category) => <option key={category}>{category}</option>)}</select></Field>
+                    <Field label="Vehicle Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Brand New</option><option>Slightly Used</option></select></Field>
+                    <Field label="Make, Model & Year"><input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} required /></Field>
+                    <div className="md:col-span-2"><span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span><div className="mt-2 flex flex-wrap gap-2">{presets.map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, make_model_year: model.name + ' 2024', specs_summary: model.specs }))}>{model.name}</button>)}</div></div>
+                    <div className="md:col-span-2"><Field label="Specs Summary"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} /></Field></div>
+                    <Field label="Base Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_deposit} onChange={update('base_deposit')} required /></Field>
+                    <Field label="Base Weekly Rate (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_weekly_rate} onChange={update('base_weekly_rate')} required /></Field>
+                    <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_months} onChange={update('contract_months')} required /></Field>
+                    <div className="md:col-span-2"><Field label="Insurance & GPS Terms"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required /></Field></div>
+                    <div className="md:col-span-2 flex flex-wrap gap-3"><button type="button" className={secondaryButtonClass} onClick={pinInspectionLocation}><MapPin size={16} />Pin Inspection Location on Google Maps</button>{form.google_maps_url && <a className="inline-flex items-center rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm font-bold text-cyan-200" href={form.google_maps_url} target="_blank" rel="noreferrer">Open Inspection Pin</a>}</div>
+                    <div className="md:col-span-2"><Field label="Vehicle Photo (Optional)"><input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" onChange={choosePhoto} />{photoPreview && <img className="mt-3 h-32 w-full rounded-xl border border-slate-600 object-cover" src={photoPreview} alt="Vehicle photo preview" />}</Field></div>
+                    <div className="md:col-span-2 flex flex-col gap-3">
+                      {isGhanaTrack && ownerTrack.includes('Motorbike') ? (
+                        [['has_form_c','DVLA Registration'],['has_commercial_insurance','Commercial Rider Insurance'],['has_gps_tracker','GPS Tracker + Remote Cut-Off']].map(([key,label]) => <label key={key} className="flex items-center gap-3 rounded-xl border border-amber-400/30 p-3 text-sm text-slate-200"><input className="sr-only" type="checkbox" checked={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.checked }))} /><span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${form[key] ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}><Check size={14} /></span>{label}</label>)
+                      ) : (
+                        [['has_form_c','DVLA Form C / Registration'],['has_commercial_insurance','Commercial Insurance'],['has_gps_tracker','GPS Tracker']].map(([key,label]) => <label key={key} className="flex items-center gap-3 rounded-xl border border-amber-400/30 p-3 text-sm text-slate-200"><input className="sr-only" type="checkbox" checked={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.checked }))} /><span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${form[key] ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}><Check size={14} /></span>{label}</label>)
+                      )}
+                      <label className="flex items-center gap-3 rounded-xl border border-amber-400/30 p-3 text-sm text-slate-200"><input className="sr-only" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${confirmed ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}><Check size={14} /></span>I confirm ownership/custody authority and readiness for inspection.</label>
+                    </div>
+                    {error && <div className="md:col-span-2"><Notice error>{error}</Notice></div>}
+                    <div className="md:col-span-2"><button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Vehicle for Review'}</button></div>
+                  </form>
+                </>
+              )
+            )}
+          </div>
+        </section>
+        <a className="mx-auto mt-8 flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl sm:p-6" href="https://wa.me/233592867978?text=Hello%20Ibis%20Mobility%20%26%20Fleet%20Services" target="_blank" rel="noreferrer">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
+          <span className="text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility &amp; Fleet Services — Weija Operations Desk</span>
+          <span className="text-base font-bold">059 286 7978</span>
         </a>
       </main>
     </Shell>
@@ -1282,7 +1530,7 @@ function ApplyPage() {
                     <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Optional" autoComplete="new-password" />
                     <p className="mt-2 text-xs font-normal leading-relaxed text-slate-500">Optional. Leave blank to use the last four digits of your Ghana Card number.</p>
                   </Field>
-                  <Field label="Area of Residence" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select area</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></Field>
+                  <Field label="Greater Accra Residential Zone" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select Greater Accra zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
                   <Field label="Bolt / Uber / Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
                   <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
@@ -1855,6 +2103,17 @@ function DriverPortalPage() {
           </button>
         </div>
 
+        {gps && (
+          <div className="mt-5 overflow-hidden rounded-xl border border-cyan-400/30 bg-[#080E1E]">
+            <iframe
+              title="Live TraffiTech-GH Google Maps position"
+              className="h-64 w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              src={`https://maps.google.com/maps?q=${gps.latitude},${gps.longitude}&z=15&output=embed`}
+            />
+          </div>
+        )}
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-slate-700 bg-[#080E1E] p-4">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Live Speedometer</p>
@@ -2269,7 +2528,7 @@ function AdminPage() {
     }
   }
 
-  if (!session) return <Shell title="Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Ibis Mobility & Fleet Services Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
+  if (!session) return <Shell title="Greater Accra & Diaspora Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Greater Accra &amp; Diaspora Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
 
   return (
     <Shell title="Operations">
@@ -2298,6 +2557,17 @@ function AdminPage() {
                   <button type="button" className="inline-flex items-center justify-center rounded-lg border border-rose-200/50 px-3 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-800/70 disabled:opacity-60" onClick={() => resolveSosAlert(alert.id)} disabled={resolvingSosId === alert.id}>{resolvingSosId === alert.id ? 'Resolving…' : 'Mark Resolved'}</button>
                 </div>
               </div>
+              {alert.latitude != null && alert.longitude != null && (
+                <div className="mt-3 overflow-hidden rounded-xl border border-rose-300/25 bg-black/20">
+                  <iframe
+                    title={`SOS location map for ${alert.driver_name}`}
+                    className="h-64 w-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={`https://maps.google.com/maps?q=${alert.latitude},${alert.longitude}&z=15&output=embed`}
+                  />
+                </div>
+              )}
             </article>)}
           </div>
         </section>}
@@ -2900,7 +3170,11 @@ const newVehicle = {
   dealer_cash_price: '', dealer_net_weekly: '', contract_duration_months: '24', finders_fee_ghs: '',
   weekly_commission_ghs: '', initial_deposit: '', transmission: 'Automatic', status: 'Available',
   insurance_tracker_terms: '', vehicle_category: 'Compact Car', condition: 'Slightly Used', specs_summary: '',
-  owner_type: 'Commercial Dealership'
+  owner_type: 'Commercial Dealership / Lot',
+  owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
+  diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
+  has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
+  inspection_lat: '', inspection_lng: '', google_maps_url: ''
 }
 
 function Inventory({ vehicles, onRefresh, onDelete }) {
@@ -3083,7 +3357,21 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       vehicle_category: vehicle.vehicle_category || 'Compact Car',
       condition: vehicle.condition || 'Slightly Used',
       specs_summary: vehicle.specs_summary || '',
-      owner_type: vehicle.owner_type || 'Commercial Dealership'
+      owner_type: vehicle.owner_type || 'Commercial Dealership / Lot',
+      owner_ghana_card: vehicle.owner_ghana_card || '',
+      plate_number: vehicle.plate_number || vehicle.plate_or_chassis || '',
+      owner_home_address: vehicle.owner_home_address || '',
+      digital_address: vehicle.digital_address || '',
+      diaspora_country: vehicle.diaspora_country || '',
+      overseas_home_address: vehicle.overseas_home_address || '',
+      local_caretaker_name: vehicle.local_caretaker_name || '',
+      local_caretaker_phone: vehicle.local_caretaker_phone || '',
+      has_form_c: Boolean(vehicle.has_form_c),
+      has_commercial_insurance: Boolean(vehicle.has_commercial_insurance),
+      has_gps_tracker: Boolean(vehicle.has_gps_tracker),
+      inspection_lat: vehicle.inspection_lat ?? '',
+      inspection_lng: vehicle.inspection_lng ?? '',
+      google_maps_url: vehicle.google_maps_url || ''
     })
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
@@ -3276,6 +3564,15 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
                   <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span>
                 </div>
                 {vehicle.specs_summary && <p className="mt-3 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
+                {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 text-xs break-words text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
+                {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
+                {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {vehicle.has_form_c && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">DVLA / Form C</span>}
+                  {vehicle.has_commercial_insurance && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Commercial Insurance</span>}
+                  {vehicle.has_gps_tracker && <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-800">GPS Tracker</span>}
+                  {vehicle.google_maps_url && <a className="rounded-full border border-cyan-300 px-2 py-1 text-[10px] font-bold text-cyan-700" href={vehicle.google_maps_url} target="_blank" rel="noreferrer">Open in Google Maps</a>}
+                </div>
                 <p className="mt-3 text-sm text-slate-700">Deposit: GHS {money(vehicle.initial_deposit)} · Weekly: GHS {money(vehicle.dealer_net_weekly)}</p>
                 {vehicle.insurance_tracker_terms && <p className="mt-1 text-xs text-amber-800">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -3295,19 +3592,32 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         </div>
       </section>
     )}
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Lot Vehicle' : 'Add Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private dealer and driver rates are visible to operations only.</p>
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
-        <Field label="Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select location</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></Field>
+        <Field label="Greater Accra Lot Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
         <Field label="Dealer Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
-        <Field label="Owner / Dealer Category"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Commercial Dealership</option><option>Private Car Owner</option><option>Private Motorbike Owner</option></select></Field>
+        <Field label="Owner / Dealer Category"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Private Car Owner (Ghana)</option><option>Private Motorbike Owner (Ghana)</option><option>Diaspora / Overseas Vehicle Owner</option><option>Commercial Dealership / Lot</option></select></Field>
+        {form.owner_type.includes('Diaspora') ? (
+          <>
+            <Field label="Diaspora Country"><input className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} /></Field>
+            <div className="sm:col-span-2 lg:col-span-3"><Field label="Overseas Home Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} /></Field></div>
+            <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} /></Field>
+            <Field label="Local Caretaker Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} /></Field>
+          </>
+        ) : (
+          <div className="sm:col-span-2 lg:col-span-3"><Field label={form.owner_type.includes('Motorbike') ? 'Residential Home Address / Bike Custody Address' : 'Residential Home Address / Dealership Address'}><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} /></Field></div>
+        )}
+        <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} /></Field>
+        <Field label="Plate / Chassis No."><input className={inputClass} value={form.plate_number} onChange={update('plate_number')} /></Field>
+        <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} /></Field>
         <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
         <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
         <Field label="Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Slightly Used</option><option>Brand New</option></select></Field>
         <div className="sm:col-span-2 lg:col-span-3">
           <span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span>
           <div className="mt-2 flex flex-wrap gap-2">
-            {STANDARD_FLEET_CATALOG.map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, car_model: model.name, vehicle_category: model.category, condition: current.condition, specs_summary: model.specs }))}>{model.name}</button>)}
+            {STANDARD_FLEET_CATALOG.filter((model) => model.category === form.vehicle_category).map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, car_model: model.name, vehicle_category: model.category, condition: current.condition, specs_summary: model.specs }))}>{model.name}</button>)}
           </div>
         </div>
         <div className="sm:col-span-2 lg:col-span-3">
@@ -3447,6 +3757,15 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
             {vehicle.specs_summary && <p className="mt-2 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
             <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
             {vehicle.insurance_tracker_terms && <p className="mt-2 break-words text-xs font-medium text-amber-700">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
+            {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 break-words text-xs text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
+            {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
+            {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {vehicle.has_form_c && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">DVLA / Form C</span>}
+              {vehicle.has_commercial_insurance && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Commercial Insurance</span>}
+              {vehicle.has_gps_tracker && <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-800">GPS Tracker</span>}
+              {vehicle.google_maps_url && <a className="rounded-full border border-cyan-300 px-2 py-1 text-[10px] font-bold text-cyan-700" href={vehicle.google_maps_url} target="_blank" rel="noreferrer">Open in Google Maps</a>}
+            </div>
           </div>
           <span className="h-fit shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span>
         </div>
