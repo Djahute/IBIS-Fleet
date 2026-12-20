@@ -631,6 +631,7 @@ function ListVehiclePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [photoWarning, setPhotoWarning] = useState('')
 
   useEffect(() => () => {
     if (photoPreview) URL.revokeObjectURL(photoPreview)
@@ -643,6 +644,7 @@ function ListVehiclePage() {
     setSubmitted(false)
     setError('')
     setConfirmed(false)
+    setPhotoWarning('')
     setForm((current) => ({
       ...current,
       vehicle_category: track === 'Private Motorbike Owner (Ghana)' ? 'Motorbike'
@@ -700,7 +702,9 @@ function ListVehiclePage() {
     if (!supabase) { setError(supabaseSetupMessage); return }
     submissionInProgress.current = true
     setBusy(true)
+    setPhotoWarning('')
     let photoPath = ''
+    let photoUploadFailed = false
     try {
       let photoUrl = ''
       if (vehiclePhoto) {
@@ -709,8 +713,12 @@ function ListVehiclePage() {
         const { error: uploadError } = await supabase.storage
           .from(VEHICLE_PHOTO_BUCKET)
           .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
-        if (uploadError) throw uploadError
-        photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+        if (uploadError) {
+          photoPath = ''
+          photoUploadFailed = true
+        } else {
+          photoUrl = supabase.storage.from(VEHICLE_PHOTO_BUCKET).getPublicUrl(photoPath).data.publicUrl
+        }
       }
       const { data: vehicleId, error: submitError } = await supabase.rpc('submit_owner_vehicle', {
         p_owner_type: ownerTrack,
@@ -750,6 +758,9 @@ function ListVehiclePage() {
         throw submitError
       }
       if (!vehicleId) throw new Error('The vehicle was submitted, but the submission record could not be confirmed.')
+      if (photoUploadFailed) {
+        setPhotoWarning('The vehicle listing was saved, but the optional photo could not be uploaded because of a mobile connection issue.')
+      }
       setSubmitted(true)
     } catch (submitError) {
       if (photoPath) await supabase.storage.from(VEHICLE_PHOTO_BUCKET).remove([photoPath])
@@ -790,6 +801,7 @@ function ListVehiclePage() {
                   <CircleCheck className="mx-auto text-emerald-300" size={38} />
                   <h2 className="mt-3 text-xl font-bold text-white">Submission received</h2>
                   <p className="mt-2 text-sm text-slate-300">Your vehicle is pending Admin review.</p>
+                  {photoWarning && <p className="mx-auto mt-3 max-w-lg rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{photoWarning}</p>}
                 </div>
               ) : (
                 <>
@@ -977,9 +989,22 @@ function ApplyPage() {
   const APPLY_DRAFT_KEY = 'ibis-mobility-apply-draft-v2'
   const loadApplyDraft = () => {
     try {
-      const savedRaw = window.localStorage.getItem(APPLY_DRAFT_KEY)
-        || window.localStorage.getItem('ibis-fleet-apply-draft-v1')
-        || '{}'
+      const legacyDraftKey = 'ibis-fleet-apply-draft-v1'
+      const legacyDraft = window.localStorage.getItem(legacyDraftKey)
+      if (!window.localStorage.getItem(APPLY_DRAFT_KEY) && legacyDraft) {
+        window.localStorage.setItem(APPLY_DRAFT_KEY, legacyDraft)
+        window.localStorage.removeItem(legacyDraftKey)
+      }
+      const sessionKeys = Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index)).filter(Boolean)
+      sessionKeys.forEach((key) => {
+        if (key?.startsWith('ibis-fleet-')) {
+          const value = window.sessionStorage.getItem(key)
+          const nextKey = key.replace('ibis-fleet-', 'ibis-mobility-')
+          if (value !== null) window.sessionStorage.setItem(nextKey, value)
+          window.sessionStorage.removeItem(key)
+        }
+      })
+      const savedRaw = window.localStorage.getItem(APPLY_DRAFT_KEY) || '{}'
       const saved = JSON.parse(savedRaw)
       if (!saved || typeof saved !== 'object') return {}
       const guidedStep = [1, 2, 3].includes(Number(saved.guidedStep)) ? Number(saved.guidedStep) : 1
@@ -1775,6 +1800,18 @@ function DriverPortalPage() {
   const [sosResult, setSosResult] = useState(null)
   const audioContextRef = useRef(null)
   const alertedCameraIds = useRef(new Set())
+
+  useEffect(() => {
+    if (profile) return undefined
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setPin('')
+        setError('')
+      }
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [profile])
 
   useEffect(() => {
     if (!profile?.id || !supabase) return undefined
@@ -3167,6 +3204,15 @@ function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
   const [matchConfirmed, setMatchConfirmed] = useState(false)
   const [error, setError] = useState('')
 
+  useEffect(() => {
+    if (!open) return undefined
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [open])
+
   async function viewPhoto() {
     if (!driver.ghana_card_photo) { setError('No Ghana Card photo is available for this driver.'); return }
     setBusy(true)
@@ -3943,6 +3989,21 @@ function DealerPage() {
   const [returnPrompt, setReturnPrompt] = useState(false)
   const [returnPin, setReturnPin] = useState('')
 
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key !== 'Escape') return
+      if (returnPrompt) {
+        setReturnPrompt(false)
+        setReturnPin('')
+      } else if (!unlocked) {
+        setPin('')
+        setError('')
+      }
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [returnPrompt, unlocked])
+
   async function verifyPin(candidate) {
     if (!supabase) throw new Error(supabaseSetupMessage)
     const { data, error: verifyError } = await supabase.rpc('verify_dealer_showcase_pin', { p_pin: candidate })
@@ -4033,6 +4094,14 @@ function AgreementModal({ driver, onClose }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const update = (key) => (event) => setDetails((current) => ({ ...current, [key]: event.target.value }))
+
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [busy, onClose])
 
   async function downloadAgreement() {
     setError('')
