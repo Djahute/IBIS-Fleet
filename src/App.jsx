@@ -38,7 +38,7 @@ const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const vehicleFormStatuses = ['Available', 'Reserved']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
-const adminTabLabels = ['Driver Pipeline', 'Lot Inventory', 'Dealer Showcase']
+const adminTabLabels = ['Pipeline', 'Inventory', 'Showcase']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
@@ -302,7 +302,7 @@ function Shell({ title, children, back }) {
           </div>
           <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="Main navigation">
             <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-500/50 px-2 py-2 text-[11px] font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:px-3 sm:text-sm" to="/">Home</Link>
-            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle"><span className="lg:hidden">List Asset</span><span className="hidden lg:inline">List Your Car or Bike</span></Link>
+            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
             <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-sm" to="/driver-portal"><span className="lg:hidden">Portal</span><span className="hidden lg:inline">Driver Portal</span></Link>
           </nav>
         </div>
@@ -1036,13 +1036,16 @@ function ApplyPage() {
       const saved = JSON.parse(window.sessionStorage.getItem(OAUTH_CONTEXT_KEY) || 'null')
       if (!saved || typeof saved !== 'object') return null
       const tracks = ['Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)']
+      const selectedCatalogModel = saved.selectedCatalogModel && typeof saved.selectedCatalogModel === 'object'
+        ? saved.selectedCatalogModel
+        : null
       return {
         selectedTrack: tracks.includes(saved.selectedTrack) ? saved.selectedTrack : '',
-        selectedCatalogModel: saved.selectedCatalogModel && typeof saved.selectedCatalogModel === 'object'
-          ? saved.selectedCatalogModel
-          : null,
+        selectedCatalogModel,
         selectedCondition: FLEET_CONDITIONS.includes(saved.selectedCondition) ? saved.selectedCondition : 'Slightly Used',
-        guidedStep: [1, 2, 3].includes(Number(saved.guidedStep)) ? Number(saved.guidedStep) : 1
+        guidedStep: [1, 2].includes(Number(saved.guidedStep))
+          ? Number(saved.guidedStep)
+          : (selectedCatalogModel ? 2 : 1)
       }
     } catch {
       return null
@@ -1071,7 +1074,7 @@ function ApplyPage() {
   const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(Boolean(initialDraft.motorbikeRulesAcknowledged))
   const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
   const [guidedStep, setGuidedStep] = useState(initialOAuthContext
-    ? (initialOAuthContext.selectedCatalogModel ? 2 : 1)
+    ? initialOAuthContext.guidedStep
     : (initialDraft.guidedStep || 1))
   const [form, setForm] = useState({
     full_name: '', email: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
@@ -1151,7 +1154,7 @@ function ApplyPage() {
         setSelectedCatalogModel(oauthContext.selectedCatalogModel)
         setVehicleCondition(oauthContext.selectedCondition)
         setSelectedVehicleId('')
-        setGuidedStep(oauthContext.selectedCatalogModel ? 2 : 1)
+        setGuidedStep(oauthContext.guidedStep)
         oauthContextRef.current = null
         try {
           window.sessionStorage.removeItem(OAUTH_CONTEXT_KEY)
@@ -2942,7 +2945,7 @@ function AdminPage() {
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
           <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
-            {tabs.map((item, index) => <button key={item} type="button" role="tab" aria-label={adminTabLabels[index]} aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 w-full truncate rounded-lg px-2 py-2.5 text-xs font-semibold transition-all sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{adminTabLabels[index]}</button>)}
+            {tabs.map((item, index) => <button key={item} type="button" role="tab" aria-label={item} aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 w-full truncate rounded-lg px-2 py-2.5 text-xs font-semibold transition-all sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{adminTabLabels[index]}</button>)}
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
