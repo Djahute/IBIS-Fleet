@@ -126,6 +126,17 @@ function showFloatingToast(message) {
   window.dispatchEvent(new CustomEvent('ibis-toast', { detail: message }))
 }
 
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path fill="#4285F4" d="M21.35 12.21c0-.71-.06-1.24-.19-1.78H12v3.41h5.37a4.6 4.6 0 0 1-1.98 3.02v2.44h3.2c1.88-1.73 2.76-4.28 2.76-7.09z" />
+      <path fill="#34A853" d="M12 21.75c2.67 0 4.9-.88 6.53-2.45l-3.2-2.44c-.88.59-2.02.96-3.33.96-2.57 0-4.75-1.73-5.53-4.09H3.18v2.52A9.74 9.74 0 0 0 12 21.75z" />
+      <path fill="#FBBC05" d="M6.47 13.73A5.86 5.86 0 0 1 6.16 12c0-.6.1-1.18.31-1.73V7.75H3.18A9.73 9.73 0 0 0 2.25 12c0 1.55.37 3.02 1.02 4.25l3.2-2.52z" />
+      <path fill="#EA4335" d="M12 6.18c1.45 0 2.76.5 3.79 1.48l2.85-2.85A9.7 9.7 0 0 0 12 2.25 9.74 9.74 0 0 0 3.18 7.75l3.29 2.52C7.25 7.91 9.43 6.18 12 6.18z" />
+    </svg>
+  )
+}
+
 function vehicleSummary(vehicle) {
   if (!vehicle) return ANY_AVAILABLE_VEHICLE
   const year = vehicle.car_year ?? ''
@@ -1030,7 +1041,7 @@ function ApplyPage() {
   const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
   const [guidedStep, setGuidedStep] = useState(initialDraft.guidedStep || 1)
   const [form, setForm] = useState({
-    full_name: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
+    full_name: '', email: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
     guarantor_1_name: '', guarantor_1_phone: '', guarantor_1_relationship: '', guarantor_1_occupation: '',
     guarantor_2_name: '', guarantor_2_phone: '', guarantor_2_relationship: '', guarantor_2_occupation: '',
@@ -1053,10 +1064,50 @@ function ApplyPage() {
   const [error, setError] = useState(supabaseSetupMessage)
   const [duplicateApplication, setDuplicateApplication] = useState(null)
   const [submitted, setSubmitted] = useState(false)
+  const [googleConnected, setGoogleConnected] = useState(false)
+  const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
+  const [googleAuthUserId, setGoogleAuthUserId] = useState('')
   const update = (key) => (event) => {
     const value = key === 'ghana_card_number' ? event.target.value.toUpperCase() : event.target.value
     setDuplicateApplication(null)
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    let active = true
+    async function syncGoogleSession(session) {
+      const user = session?.user
+      if (!active || !user) return
+      const metadata = user.user_metadata || {}
+      setGoogleConnected(true)
+      setGoogleAuthUserId(user.id || '')
+      setForm((current) => ({
+        ...current,
+        full_name: current.full_name?.trim() ? current.full_name : (metadata.full_name || metadata.name || ''),
+        email: current.email?.trim() ? current.email : (user.email || '')
+      }))
+    }
+    supabase.auth.getSession().then(({ data }) => syncGoogleSession(data.session))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => syncGoogleSession(session))
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  async function continueWithGoogle() {
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setGoogleAuthBusy(true)
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/apply` }
+      })
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Google sign-in could not be started.')
+      setGoogleAuthBusy(false)
+    }
   }
   const selectedVehicle = Array.isArray(vehicles)
     ? vehicles.find((vehicle) => String(vehicle?.id || '') === String(selectedVehicleId || ''))
@@ -1254,6 +1305,10 @@ function ApplyPage() {
       setError('Enter a valid Ghana phone number, such as 024 123 4567 or +233 24 123 4567.')
       return
     }
+    if (form.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setError('Enter a valid Email Address.')
+      return
+    }
     if (form.portal_pin && !/^\d{4}$/.test(form.portal_pin)) {
       setError('Your Driver Portal PIN must be exactly four digits.')
       return
@@ -1307,7 +1362,9 @@ function ApplyPage() {
         vetting_status: 'Pending'
       }
       const { data: submittedApplication, error: insertError } = await supabase.rpc('submit_driver_application', {
-        p_application: driverApplication
+        p_application: driverApplication,
+        p_email: form.email.trim() || null,
+        p_auth_user_id: googleConnected && googleAuthUserId ? googleAuthUserId : null
       })
       if (insertError) {
         const cleanupMessage = await removeGhanaCardPhoto(photoPath)
@@ -1392,6 +1449,18 @@ function ApplyPage() {
           </section>
         ) : (
           <form className="apply-page space-y-6" onSubmit={submit}>
+            <section className="step-slide-in rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 sm:p-5">
+              {googleConnected ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-bold text-emerald-200"><Check size={16} />Google Account Connected</span>
+                  <span className="text-sm text-slate-300">{form.email}</span>
+                </div>
+              ) : (
+                <button type="button" className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-slate-600 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60" onClick={continueWithGoogle} disabled={googleAuthBusy}>
+                  <GoogleIcon />{googleAuthBusy ? 'Connecting…' : 'Continue with Google'}
+                </button>
+              )}
+            </section>
             {!programDoor ? (
               <section className="apply-door-grid step-slide-in rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 shadow-xl sm:p-8">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Choose Your Program</p>
@@ -1597,6 +1666,7 @@ function ApplyPage() {
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="name" /></Field>
+                  <Field label="Email Address" icon={Mail}><input className={inputClass} type="email" value={form.email} onChange={update('email')} placeholder="name@gmail.com" autoComplete="email" /></Field>
                   <Field label="Ghana Card Number" icon={IdCard}>
                     <input
                       className={`${inputClass} ${cardFormatError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : ''}`}
@@ -1779,6 +1849,7 @@ function ApplyPage() {
 
 function DriverPortalPage() {
   const [phone, setPhone] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [pin, setPin] = useState('')
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
@@ -1800,6 +1871,42 @@ function DriverPortalPage() {
   const [sosResult, setSosResult] = useState(null)
   const audioContextRef = useRef(null)
   const alertedCameraIds = useRef(new Set())
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    let active = true
+    async function syncAuthenticatedProfile(session) {
+      if (!active || !session?.user) return
+      const { data, error: authProfileError } = await supabase.rpc('get_driver_portal_profile_by_auth')
+      if (!authProfileError && data) {
+        setProfile(data)
+        setPhone(data.phone || '')
+        setIdentifier(data.email || data.phone || '')
+        setAvatarFailed(false)
+      }
+    }
+    supabase.auth.getSession().then(({ data }) => syncAuthenticatedProfile(data.session))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => syncAuthenticatedProfile(session))
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  async function continueWithGoogle() {
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setBusy(true)
+    setError('')
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/driver-portal` }
+      })
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Google sign-in could not be started.')
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (profile) return undefined
@@ -2000,6 +2107,7 @@ function DriverPortalPage() {
 
   async function logIn(event) {
     event.preventDefault()
+    if (!identifier.trim()) { setError('Enter your Email Address or Phone Number.'); return }
     if (!/^\d{4}$/.test(pin)) { setError('Enter your four-digit Portal PIN.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     enableProximitySound()
@@ -2007,7 +2115,7 @@ function DriverPortalPage() {
     setError('')
     try {
       const { data, error: loginError } = await supabase.rpc('get_driver_portal_profile', {
-        p_phone: phone,
+        p_identifier: identifier.trim(),
         p_pin: pin
       })
       if (loginError) {
@@ -2020,6 +2128,7 @@ function DriverPortalPage() {
         return
       }
       if (!data) { setError('We could not find a driver profile for that phone number and PIN. Check your details and try again.'); return }
+      setPhone(data.phone || '')
       setAvatarFailed(false)
       setProfile(data)
     } catch (loginError) {
@@ -2045,11 +2154,14 @@ function DriverPortalPage() {
         .upload(photoPath, compressedPhoto, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false })
       if (uploadError) { setError(`Your profile photo could not be uploaded: ${uploadError.message}`); return }
       const photoUrl = supabase.storage.from(DRIVER_AVATAR_BUCKET).getPublicUrl(photoPath).data.publicUrl
-      const { error: updateError } = await supabase.rpc('update_driver_profile_photo', {
-        p_phone: phone,
-        p_pin: pin,
-        p_photo_url: photoUrl
-      })
+      const { data: authSession } = await supabase.auth.getSession()
+      const { error: updateError } = authSession.session?.user
+        ? await supabase.rpc('update_driver_profile_photo_by_auth', { p_photo_url: photoUrl })
+        : await supabase.rpc('update_driver_profile_photo', {
+            p_phone: phone,
+            p_pin: pin,
+            p_photo_url: photoUrl
+          })
       if (updateError) { setError(`The photo uploaded, but could not be linked to your profile: ${updateError.message}`); return }
       setAvatarFailed(false)
       setProfile((current) => ({ ...current, profile_photo_url: photoUrl }))
@@ -2065,10 +2177,14 @@ function DriverPortalPage() {
     setBusy(true)
     setError('')
     try {
-      const { data, error: refreshError } = await supabase.rpc('get_driver_portal_profile', {
-        p_phone: phone,
-        p_pin: pin
-      })
+      const { data: authSession } = await supabase.auth.getSession()
+      const profileResult = authSession.session?.user
+        ? await supabase.rpc('get_driver_portal_profile_by_auth')
+        : await supabase.rpc('get_driver_portal_profile', {
+            p_identifier: identifier || phone,
+            p_pin: pin
+          })
+      const { data, error: refreshError } = profileResult
       if (refreshError) { setError('Your profile could not be refreshed. Please log in again.'); return }
       if (!data) { setError('Your profile could not be refreshed. Please log in again.'); return }
       setProfile(data)
@@ -2081,6 +2197,7 @@ function DriverPortalPage() {
   }
 
   function logOut() {
+    if (supabase) supabase.auth.signOut().catch(() => {})
     setProfile(null)
     setPin('')
     setError('')
@@ -2101,7 +2218,15 @@ function DriverPortalPage() {
             <h1 className="mt-2 text-2xl font-bold text-white">Driver Portal</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your application and placement progress at any time.</p>
             <form className="mt-6 space-y-4" onSubmit={logIn}>
-              <Field label="Phone Number" icon={Phone}><input className={inputClass} type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="059 286 7978" required /></Field>
+              <button type="button" className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-500/60 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60" onClick={continueWithGoogle} disabled={busy}>
+                <GoogleIcon />Continue with Google
+              </button>
+              <div className="flex items-center gap-3" aria-label="Or sign in with email or phone">
+                <span className="h-px flex-1 bg-slate-700" />
+                <span className="text-[10px] font-bold tracking-[0.14em] text-slate-400">OR SIGN IN WITH EMAIL OR PHONE</span>
+                <span className="h-px flex-1 bg-slate-700" />
+              </div>
+              <Field label="Email Address or Phone Number" icon={Phone}><input className={inputClass} type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="name@gmail.com or 059 286 7978" required /></Field>
               <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>
               <p className="text-xs leading-relaxed text-slate-400">Use the 4-digit PIN you set when applying, or the last 4 digits of your Ghana Card.</p>
               {error && <Notice error>{error}</Notice>}
