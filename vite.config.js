@@ -24,7 +24,7 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true
       },
-      includeAssets: ['ibis-logo.jpg'],
+      includeAssets: ['ibis-icon.svg'],
       manifest: {
         name: 'Ibis Mobility & Fleet Services',
         short_name: 'Ibis Mobility',
@@ -33,9 +33,8 @@ export default defineConfig({
         background_color: '#060B19',
         theme_color: '#060B19',
         icons: [
-          { src: '/ibis-logo.jpg?v=3', sizes: '192x192', type: 'image/jpeg', purpose: 'any' },
-          { src: '/ibis-logo.jpg?v=3', sizes: '512x512', type: 'image/jpeg', purpose: 'any' },
-          { src: '/ibis-logo.jpg?v=3', sizes: '512x512', type: 'image/jpeg', purpose: 'maskable' }
+          { src: '/ibis-icon.svg?v=7', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: '/ibis-icon.svg?v=7', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
         ]
       }
     })

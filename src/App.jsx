@@ -291,14 +291,16 @@ function Shell({ title, children, back }) {
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
-              <span className="block sm:hidden"><IbisLogo className="h-9 w-9" emblemOnly /></span>
+              <span className="block sm:hidden"><IbisLogo className="h-10 w-10" emblemOnly /></span>
               <span className="hidden sm:block"><IbisLogo className="h-10 w-[205px] lg:w-[245px]" /></span>
             </button>
           </div>
-          <div className="hidden min-w-0 items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 lg:flex">
-            <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
-            <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
-          </div>
+          {title !== 'Executive Ownership' && (
+            <div className="hidden min-w-0 items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 lg:flex">
+              <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
+              <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
+            </div>
+          )}
           <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="Main navigation">
             <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-500/50 px-2 py-2 text-[11px] font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:px-3 sm:text-sm" to="/">Home</Link>
             <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
@@ -933,21 +935,21 @@ function WelcomeLanding() {
   }
   return (
     <Shell title="Executive Ownership">
-      <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
+      <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
-        <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-10 lg:p-14">
-          <div className="welcome-orbit mx-auto flex h-36 w-36 items-center justify-center rounded-full sm:h-44 sm:w-44">
+        <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-8 lg:p-8">
+          <div className="welcome-orbit mx-auto flex h-32 w-32 items-center justify-center rounded-full ring-1 ring-amber-400/30 shadow-[0_0_32px_rgba(245,158,11,0.18)] sm:h-36 sm:w-36">
             <IbisLogo className="h-[112px] w-[112px] justify-center sm:h-[120px] sm:w-[120px]" emblemOnly />
           </div>
-          <p className="mt-7 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
-          <h1 className="mx-auto mt-4 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">
+          <p className="mt-4 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
+          <h1 className="mx-auto mt-2 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">
             Drive Toward Ownership.
-            <span className="mt-2 block text-amber-400">Turn Your Daily Hustle Into Permanent Asset Ownership.</span>
+            <span className="mt-1 block text-amber-400">Turn Your Daily Hustle Into Permanent Asset Ownership.</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+          <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
             Build a serious work &amp; pay future with transparent vetting, inspected vehicles, and a clear path from application to handover.
           </p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+          <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
             <Link className={`${buttonClass} w-full sm:w-auto`} to="/apply">Start Work &amp; Pay Application <ChevronRight size={18} /></Link>
             <Link className={`${secondaryButtonClass} w-full border-amber-400/40 text-amber-100 sm:w-auto`} to="/driver-portal">Track My Application (Driver Portal)</Link>
             <Link className={`${secondaryButtonClass} w-full border-amber-400/50 text-amber-100 sm:w-auto`} to="/list-vehicle">List Asset</Link>
