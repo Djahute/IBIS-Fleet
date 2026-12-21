@@ -41,7 +41,7 @@ export default function IbisLogo({ className = '', emblemOnly = false }) {
       >
         <img
           className="h-full w-full object-contain"
-          src="/ibis-logo.jpg"
+          src="/ibis-icon.svg"
           alt="Ibis Mobility & Fleet Services Sacred Ibis emblem"
           draggable="false"
         />
