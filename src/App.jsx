@@ -260,7 +260,7 @@ async function removeDriverAvatar(photoUrl) {
   }
 }
 
-function Shell({ title, children, back, portalLink = false }) {
+function Shell({ title, children, back }) {
   const navigate = useNavigate()
   const logoTaps = useRef({ count: 0, lastAt: 0 })
 
@@ -287,21 +287,22 @@ function Shell({ title, children, back, portalLink = false }) {
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
-        <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-4">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 shrink-0 items-center">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
-              <IbisLogo className="h-10 w-[155px] sm:w-[245px]" />
+              <span className="block sm:hidden"><IbisLogo className="h-9 w-9" emblemOnly /></span>
+              <span className="hidden sm:block"><IbisLogo className="h-10 w-[205px] lg:w-[245px]" /></span>
             </button>
           </div>
-          <div className="hidden items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 sm:flex">
+          <div className="hidden min-w-0 items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 lg:flex">
             <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
             <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
           </div>
-          <nav className="flex shrink-0 items-center gap-2">
-            <Link className="rounded-lg border border-slate-500/50 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:text-sm" to="/">Home</Link>
-            <Link className="rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Your Car or Bike</Link>
-            {portalLink && <Link className="hidden rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:inline-flex sm:text-sm" to="/driver-portal">Driver Portal</Link>}
+          <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="Main navigation">
+            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-500/50 px-2 py-2 text-[11px] font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:px-3 sm:text-sm" to="/">Home</Link>
+            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle"><span className="lg:hidden">List Asset</span><span className="hidden lg:inline">List Your Car or Bike</span></Link>
+            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-sm" to="/driver-portal"><span className="lg:hidden">Portal</span><span className="hidden lg:inline">Driver Portal</span></Link>
           </nav>
         </div>
       </header>
@@ -488,7 +489,7 @@ function LegacyListVehiclePage() {
   const whatsappUrl = `https://wa.me/233592867978?text=${whatsappMessage}`
 
   return (
-    <Shell title="Vehicle Intake" portalLink>
+    <Shell title="Vehicle Intake">
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="overflow-hidden rounded-[2rem] border border-amber-400/30 shadow-2xl shadow-black/40">
           <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
@@ -789,7 +790,7 @@ function ListVehiclePage() {
   const diasporaCountry = DIASPORA_COUNTRIES[form.diaspora_country]
 
   return (
-    <Shell title="Vehicle Intake" portalLink>
+    <Shell title="Vehicle Intake">
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="overflow-hidden rounded-[2rem] border border-amber-400/30 shadow-2xl shadow-black/40">
           <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
@@ -918,7 +919,7 @@ function WelcomeLanding() {
     'Work & Pay Motorbike': ['Fast dispatch', 'Low fuel cost', 'Courier-ready']
   }
   return (
-    <Shell title="Executive Ownership" portalLink>
+    <Shell title="Executive Ownership">
       <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
         <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
         <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-10 lg:p-14">
@@ -998,6 +999,7 @@ function WelcomeLanding() {
 
 function ApplyPage() {
   const APPLY_DRAFT_KEY = 'ibis-mobility-apply-draft-v2'
+  const OAUTH_CONTEXT_KEY = 'ibis-mobility-oauth-ctx'
   const loadApplyDraft = () => {
     try {
       const legacyDraftKey = 'ibis-fleet-apply-draft-v1'
@@ -1028,18 +1030,48 @@ function ApplyPage() {
       return {}
     }
   }
-  const initialDraft = loadApplyDraft()
+  const loadOAuthContext = () => {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(OAUTH_CONTEXT_KEY) || 'null')
+      if (!saved || typeof saved !== 'object') return null
+      const tracks = ['Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)']
+      return {
+        selectedTrack: tracks.includes(saved.selectedTrack) ? saved.selectedTrack : '',
+        selectedCatalogModel: saved.selectedCatalogModel && typeof saved.selectedCatalogModel === 'object'
+          ? saved.selectedCatalogModel
+          : null,
+        selectedCondition: FLEET_CONDITIONS.includes(saved.selectedCondition) ? saved.selectedCondition : 'Slightly Used',
+        guidedStep: [1, 2, 3].includes(Number(saved.guidedStep)) ? Number(saved.guidedStep) : 1
+      }
+    } catch {
+      return null
+    }
+  }
+  const initialDraftRef = useRef(null)
+  if (initialDraftRef.current === null) initialDraftRef.current = loadApplyDraft()
+  const initialDraft = initialDraftRef.current
+  const oauthContextRef = useRef(undefined)
+  if (oauthContextRef.current === undefined) oauthContextRef.current = loadOAuthContext()
+  const initialOAuthContext = oauthContextRef.current
   const [licenseGate, setLicenseGate] = useState(initialDraft.licenseGate || '')
   const [guarantorGate, setGuarantorGate] = useState(initialDraft.guarantorGate || '')
-  const [fleetCategory, setFleetCategory] = useState(initialDraft.fleetCategory || 'All Fleet')
-  const [programDoor, setProgramDoor] = useState(initialDraft.programDoor || '')
-  const [vehicleCondition, setVehicleCondition] = useState(initialDraft.vehicleCondition || 'Slightly Used')
-  const [selectedCatalogModel, setSelectedCatalogModel] = useState(initialDraft.selectedCatalogModel || null)
+  const [fleetCategory, setFleetCategory] = useState(initialOAuthContext
+    ? (initialOAuthContext.selectedTrack || 'All Fleet')
+    : (initialDraft.fleetCategory || 'All Fleet'))
+  const [programDoor, setProgramDoor] = useState(initialOAuthContext
+    ? initialOAuthContext.selectedTrack
+    : (initialDraft.programDoor || ''))
+  const [vehicleCondition, setVehicleCondition] = useState(initialOAuthContext?.selectedCondition || initialDraft.vehicleCondition || 'Slightly Used')
+  const [selectedCatalogModel, setSelectedCatalogModel] = useState(initialOAuthContext
+    ? initialOAuthContext.selectedCatalogModel
+    : (initialDraft.selectedCatalogModel || null))
   const [catalogExpanded, setCatalogExpanded] = useState(false)
   const [catalogSearch, setCatalogSearch] = useState('')
   const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(Boolean(initialDraft.motorbikeRulesAcknowledged))
   const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
-  const [guidedStep, setGuidedStep] = useState(initialDraft.guidedStep || 1)
+  const [guidedStep, setGuidedStep] = useState(initialOAuthContext
+    ? (initialOAuthContext.selectedCatalogModel ? 2 : 1)
+    : (initialDraft.guidedStep || 1))
   const [form, setForm] = useState({
     full_name: '', email: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
@@ -1048,7 +1080,7 @@ function ApplyPage() {
     ...(initialDraft.form && typeof initialDraft.form === 'object' ? initialDraft.form : {})
   })
   const [vehicles, setVehicles] = useState([])
-  const [selectedVehicleId, setSelectedVehicleId] = useState(initialDraft.selectedVehicleId || '')
+  const [selectedVehicleId, setSelectedVehicleId] = useState(initialOAuthContext ? '' : (initialDraft.selectedVehicleId || ''))
   const [vehiclesLoading, setVehiclesLoading] = useState(true)
   const [vehiclesError, setVehiclesError] = useState('')
   const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
@@ -1067,6 +1099,8 @@ function ApplyPage() {
   const [googleConnected, setGoogleConnected] = useState(false)
   const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
   const [googleAuthUserId, setGoogleAuthUserId] = useState('')
+  const [googleUser, setGoogleUser] = useState(null)
+  const [googleAvatarFailed, setGoogleAvatarFailed] = useState(false)
   useEffect(() => {
     const resetGoogleAuthBusy = () => setGoogleAuthBusy(false)
     const resetGoogleAuthBusyWhenVisible = () => {
@@ -1090,15 +1124,40 @@ function ApplyPage() {
     let active = true
     async function syncGoogleSession(session) {
       const user = session?.user
-      if (!active || !user) return
+      if (!active) return
+      if (!user) {
+        setGoogleConnected(false)
+        setGoogleAuthUserId('')
+        setGoogleUser(null)
+        setGoogleAvatarFailed(false)
+        return
+      }
       const metadata = user.user_metadata || {}
+      const oauthContext = oauthContextRef.current
+      const googleName = metadata.full_name || metadata.name || ''
       setGoogleConnected(true)
       setGoogleAuthUserId(user.id || '')
+      setGoogleUser(user)
+      setGoogleAvatarFailed(false)
       setForm((current) => ({
         ...current,
-        full_name: current.full_name?.trim() ? current.full_name : (metadata.full_name || metadata.name || ''),
-        email: current.email?.trim() ? current.email : (user.email || '')
+        full_name: oauthContext ? googleName : (current.full_name?.trim() ? current.full_name : googleName),
+        email: oauthContext ? (user.email || '') : (current.email?.trim() ? current.email : (user.email || ''))
       }))
+      if (oauthContext) {
+        setProgramDoor(oauthContext.selectedTrack)
+        setFleetCategory(oauthContext.selectedTrack || 'All Fleet')
+        setSelectedCatalogModel(oauthContext.selectedCatalogModel)
+        setVehicleCondition(oauthContext.selectedCondition)
+        setSelectedVehicleId('')
+        setGuidedStep(oauthContext.selectedCatalogModel ? 2 : 1)
+        oauthContextRef.current = null
+        try {
+          window.sessionStorage.removeItem(OAUTH_CONTEXT_KEY)
+        } catch {
+          setError('Your Google account connected, but the saved sign-in context could not be cleared from this browser session.')
+        }
+      }
     }
     supabase.auth.getSession().then(({ data }) => syncGoogleSession(data.session))
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => syncGoogleSession(session))
@@ -1111,17 +1170,51 @@ function ApplyPage() {
   async function continueWithGoogle() {
     if (!supabase) { setError(supabaseSetupMessage); return }
     setGoogleAuthBusy(true)
+    setError('')
     try {
-      await supabase.auth.signInWithOAuth({
+      window.sessionStorage.setItem(OAUTH_CONTEXT_KEY, JSON.stringify({
+        selectedTrack: programDoor,
+        selectedCatalogModel,
+        selectedCondition: vehicleCondition,
+        guidedStep
+      }))
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: `${window.location.origin}/apply` }
       })
+      if (oauthError) throw oauthError
     } catch (authError) {
+      try {
+        window.sessionStorage.removeItem(OAUTH_CONTEXT_KEY)
+      } catch {
+        // The OAuth error remains the primary issue if session storage is unavailable.
+      }
       setError(authError instanceof Error ? authError.message : 'Google sign-in could not be started.')
     } finally {
       setGoogleAuthBusy(false)
     }
   }
+  async function switchGoogleAccount() {
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    setGoogleAuthBusy(true)
+    setError('')
+    try {
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) throw signOutError
+      setGoogleConnected(false)
+      setGoogleUser(null)
+      setGoogleAuthUserId('')
+      setGoogleAvatarFailed(false)
+      setForm((current) => ({ ...current, full_name: '', email: '' }))
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Could not switch Google accounts.')
+    } finally {
+      setGoogleAuthBusy(false)
+    }
+  }
+  const googleMetadata = googleUser?.user_metadata || {}
+  const googleDisplayName = googleMetadata.full_name || googleMetadata.name || form.full_name || 'Google user'
+  const googleAvatarUrl = googleMetadata.avatar_url || googleMetadata.picture || ''
   const selectedVehicle = Array.isArray(vehicles)
     ? vehicles.find((vehicle) => String(vehicle?.id || '') === String(selectedVehicleId || ''))
     : null
@@ -1434,7 +1527,7 @@ function ApplyPage() {
   }
 
   return (
-    <Shell title="Driver Recruitment" portalLink>
+    <Shell title="Driver Recruitment">
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         {submitted ? (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
@@ -1464,9 +1557,21 @@ function ApplyPage() {
           <form className="apply-page space-y-6" onSubmit={submit}>
             <section className="step-slide-in rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 sm:p-5">
               {googleConnected ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-bold text-emerald-200"><Check size={16} />Google Account Connected</span>
-                  <span className="text-sm text-slate-300">{form.email}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-emerald-400/25 bg-emerald-500/5 p-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-300/40 bg-slate-800 text-lg font-bold text-emerald-200">
+                    {googleAvatarUrl && !googleAvatarFailed
+                      ? <img className="h-full w-full object-cover" src={googleAvatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setGoogleAvatarFailed(true)} />
+                      : (googleDisplayName.trim().charAt(0).toUpperCase() || 'G')}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-bold text-white">{googleDisplayName}</p>
+                    <p className="break-all text-sm text-slate-300">{googleUser?.email || form.email}</p>
+                    <p className="mt-1 text-xs text-emerald-200">Name &amp; email pre-filled — complete your Ghana KYC below</p>
+                  </div>
+                  <span className="whitespace-nowrap rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-bold text-emerald-200">✓ Google Connected</span>
+                  <button type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-emerald-300/50 hover:text-white disabled:opacity-50" onClick={switchGoogleAccount} disabled={googleAuthBusy}>
+                    {googleAuthBusy ? 'Switching…' : 'Switch / Sign Out'}
+                  </button>
                 </div>
               ) : (
                 <button type="button" className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-slate-600 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60" onClick={continueWithGoogle} disabled={googleAuthBusy}>
@@ -2832,11 +2937,18 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-3xl font-bold text-navy">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
+        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p><p className="mt-2 text-2xl font-bold text-navy sm:text-3xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
-          <div role="tablist" aria-label="Operations sections" className="flex overflow-x-auto border-b border-slate-200 bg-slate-100/80 p-1">
-            {tabs.map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`shrink-0 rounded-lg px-4 py-3 text-sm font-semibold transition-all ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{item}</button>)}
+          <div role="tablist" aria-label="Operations sections" className="grid grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
+            {tabs.map((item, index) => {
+              const labels = [
+                ['Pipeline', 'Driver Pipeline'],
+                ['Inventory', 'Lot Inventory'],
+                ['Showcase', 'Dealer Showcase']
+              ][index]
+              return <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 rounded-lg px-1.5 py-3 text-xs font-semibold leading-tight transition-all sm:px-3 sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}><span className="sm:hidden">{labels[0]}</span><span className="hidden sm:inline">{labels[1]}</span></button>
+            })}
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
@@ -3179,7 +3291,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           onPreview={() => setPreviewDriver(driver)}
         />
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value}</dd></div>)}</dl>
+      <dl className="mt-4 grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 break-words font-semibold text-slate-800">{value}</dd></div>)}</dl>
       <section className="mt-4 rounded-xl border border-amber-500/30 bg-slate-900/80 p-4">
         <div className="mb-3">
           <h4 className="font-bold text-navy">Guarantor Verification</h4>
@@ -3229,7 +3341,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
             onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))}
           />
         </Field>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <button
             className={adminNotesButtonClass}
             disabled={Boolean(working)}
@@ -4367,7 +4479,7 @@ function App() {
       <Route path="/dealer-view" element={<DealerPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    {toast && <div role="status" className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl">{toast}</div>}
+    {toast && <div role="status" aria-live="polite" aria-atomic="true" className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl">{toast}</div>}
     {installPrompt && !installDismissed && (
       <aside className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-md rounded-2xl border border-amber-400/40 bg-[#080E1E]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:left-auto sm:right-4" role="dialog" aria-label="Install Ibis Mobility & Fleet Services app">
         <div className="flex items-center gap-3">

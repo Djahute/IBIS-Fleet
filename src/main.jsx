@@ -28,7 +28,7 @@ class AppErrorBoundary extends React.Component {
               </pre>
             )}
             <button className="mt-6 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 px-5 py-3 font-bold tracking-wide text-slate-950 shadow-lg shadow-amber-500/25" onClick={() => window.location.reload()}>
-              Reload application
+              Reload App
             </button>
           </section>
         </main>

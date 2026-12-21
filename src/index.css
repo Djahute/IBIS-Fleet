@@ -44,6 +44,7 @@ body {
 }
 .app-shell {
   min-height: 100vh;
+  padding-bottom: 6rem;
   color: #cbd5e1;
   background-color: #060b19;
   background-image:
@@ -500,18 +501,16 @@ button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 @media (max-width: 375px) {
   .app-header nav {
-    width: 100%;
+    width: auto;
   }
   .app-header nav a {
     min-height: 44px;
+    white-space: nowrap;
   }
   .app-shell button,
   .app-shell a[role="button"],
   .app-shell label[class*="cursor-pointer"] {
     min-height: 44px;
-  }
-  .app-shell [class~="grid-cols-2"] {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
   }
 }
 select {
