@@ -38,6 +38,7 @@ const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const vehicleFormStatuses = ['Available', 'Reserved']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
 const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
+const adminTabLabels = ['Driver Pipeline', 'Lot Inventory', 'Dealer Showcase']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
@@ -2898,7 +2899,7 @@ function AdminPage() {
 
   return (
     <Shell title="Operations">
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-28 sm:px-6">
         <div className="mb-5 flex flex-wrap justify-end gap-2">
           <a className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" href="/driver-portal" target="_blank" rel="noreferrer">Driver Portal <ExternalLink size={14} aria-hidden="true" /></a>
           <button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button>
@@ -2937,18 +2938,11 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
-        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p><p className="mt-2 text-2xl font-bold text-navy sm:text-3xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
+        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-3.5 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p><p className="mt-2 text-2xl font-bold text-navy sm:text-3xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
-          <div role="tablist" aria-label="Operations sections" className="grid grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
-            {tabs.map((item, index) => {
-              const labels = [
-                ['Pipeline', 'Driver Pipeline'],
-                ['Inventory', 'Lot Inventory'],
-                ['Showcase', 'Dealer Showcase']
-              ][index]
-              return <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 rounded-lg px-1.5 py-3 text-xs font-semibold leading-tight transition-all sm:px-3 sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}><span className="sm:hidden">{labels[0]}</span><span className="hidden sm:inline">{labels[1]}</span></button>
-            })}
+          <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
+            {tabs.map((item, index) => <button key={item} type="button" role="tab" aria-label={adminTabLabels[index]} aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 w-full truncate rounded-lg px-2 py-2.5 text-xs font-semibold transition-all sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{adminTabLabels[index]}</button>)}
           </div>
           <div className="p-4 sm:p-6">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
