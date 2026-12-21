@@ -248,13 +248,8 @@ body {
     isolation: isolate;
     overflow: hidden;
     touch-action: pan-y;
-    border: 2px solid #d7ad42;
     border-radius: 9999px;
     background: #060b19;
-    box-shadow:
-      0 0 0 1px rgba(253, 230, 138, .22),
-      0 6px 16px rgba(245, 158, 11, .18),
-      0 0 24px rgba(245, 158, 11, .12);
     transform: perspective(600px) rotateX(var(--ibis-rotate-x, 0deg)) rotateY(var(--ibis-rotate-y, 0deg));
     transform-style: preserve-3d;
     transition: transform .16s ease-out, box-shadow .22s ease, border-color .22s ease;
@@ -295,9 +290,7 @@ body {
   }
   .ibis-logo-frame:hover,
   .ibis-logo-frame:active {
-    border-color: #fde68a;
     box-shadow:
-      0 0 0 1px rgba(253, 230, 138, .42),
       0 10px 22px rgba(245, 158, 11, .28),
       0 0 30px rgba(251, 191, 36, .38);
   }

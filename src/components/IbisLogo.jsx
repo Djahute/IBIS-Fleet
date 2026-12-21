@@ -28,7 +28,7 @@ export default function IbisLogo({ className = '', emblemOnly = false }) {
     <div className={`ibis-logo flex min-w-0 items-center gap-2.5 ${className}`}>
       <div
         ref={frameRef}
-        className={`ibis-logo-frame ibis-logo-reveal ${frameSize}`}
+        className={`ibis-logo-frame ibis-logo-reveal ${frameSize} ring-1 ring-amber-400/35 shadow-[0_0_28px_rgba(245,158,11,0.22)]`}
         style={{
           '--ibis-rotate-x': `${tilt.x}deg`,
           '--ibis-rotate-y': `${tilt.y}deg`,
@@ -40,8 +40,8 @@ export default function IbisLogo({ className = '', emblemOnly = false }) {
         onPointerCancel={resetTilt}
       >
         <img
-          className="h-full w-full object-contain"
-          src="/ibis-icon.svg"
+          className="h-full w-full rounded-full object-cover"
+          src="/ibis-emblem-3d.jpg.jpg"
           alt="Ibis Mobility & Fleet Services Sacred Ibis emblem"
           draggable="false"
         />
