@@ -1067,6 +1067,18 @@ function ApplyPage() {
   const [googleConnected, setGoogleConnected] = useState(false)
   const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
   const [googleAuthUserId, setGoogleAuthUserId] = useState('')
+  useEffect(() => {
+    const resetGoogleAuthBusy = () => setGoogleAuthBusy(false)
+    const resetGoogleAuthBusyWhenVisible = () => {
+      if (document.visibilityState === 'visible') resetGoogleAuthBusy()
+    }
+    window.addEventListener('pageshow', resetGoogleAuthBusy)
+    document.addEventListener('visibilitychange', resetGoogleAuthBusyWhenVisible)
+    return () => {
+      window.removeEventListener('pageshow', resetGoogleAuthBusy)
+      document.removeEventListener('visibilitychange', resetGoogleAuthBusyWhenVisible)
+    }
+  }, [])
   const update = (key) => (event) => {
     const value = key === 'ghana_card_number' ? event.target.value.toUpperCase() : event.target.value
     setDuplicateApplication(null)
@@ -1106,6 +1118,7 @@ function ApplyPage() {
       })
     } catch (authError) {
       setError(authError instanceof Error ? authError.message : 'Google sign-in could not be started.')
+    } finally {
       setGoogleAuthBusy(false)
     }
   }
@@ -1854,6 +1867,7 @@ function DriverPortalPage() {
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [gps, setGps] = useState(null)
   const [gpsError, setGpsError] = useState('')
@@ -1871,6 +1885,19 @@ function DriverPortalPage() {
   const [sosResult, setSosResult] = useState(null)
   const audioContextRef = useRef(null)
   const alertedCameraIds = useRef(new Set())
+
+  useEffect(() => {
+    const resetGoogleAuthBusy = () => setGoogleAuthBusy(false)
+    const resetGoogleAuthBusyWhenVisible = () => {
+      if (document.visibilityState === 'visible') resetGoogleAuthBusy()
+    }
+    window.addEventListener('pageshow', resetGoogleAuthBusy)
+    document.addEventListener('visibilitychange', resetGoogleAuthBusyWhenVisible)
+    return () => {
+      window.removeEventListener('pageshow', resetGoogleAuthBusy)
+      document.removeEventListener('visibilitychange', resetGoogleAuthBusyWhenVisible)
+    }
+  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -1895,7 +1922,7 @@ function DriverPortalPage() {
 
   async function continueWithGoogle() {
     if (!supabase) { setError(supabaseSetupMessage); return }
-    setBusy(true)
+    setGoogleAuthBusy(true)
     setError('')
     try {
       await supabase.auth.signInWithOAuth({
@@ -1904,7 +1931,8 @@ function DriverPortalPage() {
       })
     } catch (authError) {
       setError(authError instanceof Error ? authError.message : 'Google sign-in could not be started.')
-      setBusy(false)
+    } finally {
+      setGoogleAuthBusy(false)
     }
   }
 
@@ -2218,8 +2246,8 @@ function DriverPortalPage() {
             <h1 className="mt-2 text-2xl font-bold text-white">Driver Portal</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your application and placement progress at any time.</p>
             <form className="mt-6 space-y-4" onSubmit={logIn}>
-              <button type="button" className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-500/60 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60" onClick={continueWithGoogle} disabled={busy}>
-                <GoogleIcon />Continue with Google
+              <button type="button" className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-500/60 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60" onClick={continueWithGoogle} disabled={googleAuthBusy}>
+                <GoogleIcon />{googleAuthBusy ? 'Connecting…' : 'Continue with Google'}
               </button>
               <div className="flex items-center gap-3" aria-label="Or sign in with email or phone">
                 <span className="h-px flex-1 bg-slate-700" />
