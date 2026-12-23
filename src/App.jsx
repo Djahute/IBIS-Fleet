@@ -364,7 +364,9 @@ function Shell({ title, children, back }) {
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/list-vehicle"><span className="sm:hidden">List</span><span className="hidden sm:inline">List Asset</span></Link>
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/driver-portal"><span className="sm:hidden">Portal</span><span className="hidden sm:inline">Driver Portal</span></Link>
             {(session?.user || portalDriver || session?.user?.app_metadata?.role === 'operations_admin') && (
-              <button type="button" onClick={handleSignOut} className="ml-0.5 inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 sm:ml-1 sm:px-3 sm:text-xs">
+              <button type="button" onClick={handleSignOut} className={title === 'Driver Portal'
+                ? 'inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20'
+                : 'ml-0.5 inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 sm:ml-1 sm:px-3 sm:text-xs'}>
                 Sign Out
               </button>
             )}
@@ -2176,6 +2178,7 @@ function DriverPortalPage() {
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [savingAvatar, setSavingAvatar] = useState(false)
   const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [gps, setGps] = useState(null)
@@ -2198,6 +2201,30 @@ function DriverPortalPage() {
   const [sosResult, setSosResult] = useState(null)
   const audioContextRef = useRef(null)
   const alertedCameraIds = useRef(new Set())
+
+  function avatarStorageKey(driverId) {
+    return `ibis_avatar_${driverId}`
+  }
+
+  function applySavedAvatarPreference(nextProfile) {
+    if (!nextProfile?.id) return nextProfile
+    try {
+      const storageKey = avatarStorageKey(nextProfile.id)
+      const savedKey = window.localStorage.getItem(storageKey)
+      if (nextProfile.profile_photo_url) {
+        if (savedKey) window.localStorage.removeItem(storageKey)
+        return { ...nextProfile, portal_avatar_key: null }
+      }
+      if (savedKey && driverPortraitImage(nextProfile.gender, savedKey)) {
+        return { ...nextProfile, portal_avatar_key: savedKey, profile_photo_url: null }
+      }
+      if (savedKey) window.localStorage.removeItem(storageKey)
+      return nextProfile
+    } catch (storageError) {
+      setError(`The saved avatar preference could not be loaded: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      return nextProfile
+    }
+  }
 
   useEffect(() => {
     const resetGoogleAuthBusy = () => setGoogleAuthBusy(false)
@@ -2233,13 +2260,13 @@ function DriverPortalPage() {
         const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences')
         if (avatarError) throw avatarError
         if (!active) return
-        const nextProfile = { ...data, ...avatarPreferences }
+        setError('')
+        const nextProfile = applySavedAvatarPreference({ ...data, ...avatarPreferences })
         setProfile(nextProfile)
         setPortalDriver(nextProfile)
         setPhone(data.phone || '')
         setIdentifier(data.email || data.phone || '')
         setAvatarFailed(false)
-        setError('')
       } catch (authProfileError) {
         if (active) setError(authProfileError instanceof Error ? authProfileError.message : 'The signed-in account could not be matched to a driver profile.')
       }
@@ -2537,7 +2564,7 @@ function DriverPortalPage() {
         p_pin: pin
       })
       if (avatarError) throw avatarError
-      const nextProfile = { ...data, ...avatarPreferences }
+      const nextProfile = applySavedAvatarPreference({ ...data, ...avatarPreferences })
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
     } catch (loginError) {
@@ -2554,6 +2581,7 @@ function DriverPortalPage() {
     if (!file.type.startsWith('image/')) { setError('Choose a valid image file for your profile photo.'); return }
     if (!supabase || !profile) { setError(supabaseSetupMessage || 'Log in before changing your profile photo.'); return }
     setBusy(true)
+    setSavingAvatar(true)
     setError('')
     try {
       const compressedPhoto = await compressImage(file, 600)
@@ -2573,14 +2601,20 @@ function DriverPortalPage() {
           })
       if (updateError) { setError(`The photo uploaded, but could not be linked to your profile: ${updateError.message}`); return }
       if (!updateData) { setError('The photo uploaded, but the profile update was not authorized. Sign in again and retry.'); return }
+      try {
+        window.localStorage.removeItem(avatarStorageKey(profile.id))
+      } catch (storageError) {
+        setError(`The custom photo was saved, but its preset preference could not be cleared: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
       setAvatarFailed(false)
-      const nextProfile = { ...profile, profile_photo_url: photoUrl }
+      const nextProfile = { ...profile, profile_photo_url: photoUrl, portal_avatar_key: null }
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
     } catch (photoError) {
       setError(photoError instanceof Error ? photoError.message : 'The profile photo could not be saved.')
     } finally {
       setBusy(false)
+      setSavingAvatar(false)
     }
   }
 
@@ -2607,7 +2641,7 @@ function DriverPortalPage() {
             p_pin: pin
           })
       if (avatarResult.error) throw avatarResult.error
-      const nextProfile = { ...data, ...avatarResult.data }
+      const nextProfile = applySavedAvatarPreference({ ...data, ...avatarResult.data })
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
       setAvatarFailed(false)
@@ -2620,9 +2654,18 @@ function DriverPortalPage() {
 
   async function saveAvatarSelection(avatarKey) {
     if (!supabase || !profile) { setError('Log in before selecting an avatar.'); return }
-    setBusy(true)
+    const optimisticProfile = { ...profile, portal_avatar_key: avatarKey, profile_photo_url: null }
+    setProfile(optimisticProfile)
+    setPortalDriver(optimisticProfile)
+    setAvatarFailed(false)
+    setSavingAvatar(true)
     setError('')
     try {
+      try {
+        window.localStorage.setItem(avatarStorageKey(profile.id), avatarKey)
+      } catch (storageError) {
+        setError(`The selected avatar could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
       const { error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       const { data, error: avatarError } = await supabase.rpc('set_driver_portal_avatar', {
@@ -2631,14 +2674,13 @@ function DriverPortalPage() {
         p_avatar_key: avatarKey
       })
       if (avatarError) throw avatarError
-      const nextProfile = { ...profile, ...data }
+      const nextProfile = { ...optimisticProfile, ...data, portal_avatar_key: avatarKey, profile_photo_url: null }
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
-      setAvatarFailed(false)
     } catch (avatarError) {
       setError(avatarError instanceof Error ? avatarError.message : 'The selected avatar could not be saved.')
     } finally {
-      setBusy(false)
+      setSavingAvatar(false)
     }
   }
 
@@ -2758,7 +2800,7 @@ function DriverPortalPage() {
     : ''
 
   return <Shell title="Driver Portal">
-    <main className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-12">
+    <main className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 pt-6 pb-32 sm:px-6 sm:pt-10 lg:grid-cols-12">
       <div className="self-start space-y-5 lg:sticky lg:top-24 lg:col-span-4">
       <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-7">
         <div className="flex flex-col items-center gap-5 text-center">
@@ -2770,12 +2812,12 @@ function DriverPortalPage() {
                   : profilePortraitPath
                     ? <img className="h-full w-full object-cover" src={profilePortraitPath} alt={`${profile.gender} driver portrait`} />
                     : <UserRound className="absolute inset-0 m-auto text-amber-300" size={62} aria-hidden="true" />}
-                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-200/70 bg-[#0d111a]/90 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-amber-200">BEST MATCH</span>
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-200/70 bg-[#0d111a]/90 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-amber-200">SELECTED</span>
               </div>
             </div>
             <label className={`${secondaryButtonClass} cursor-pointer px-3 py-2`}>
               <Camera size={16} /><span>{busy ? 'Saving…' : 'Upload Custom Photo'}</span>
-              <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy} onChange={uploadProfilePhoto} />
+              <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy || savingAvatar} onChange={uploadProfilePhoto} />
             </label>
           </div>
           <div className="min-w-0 w-full">
@@ -2797,7 +2839,7 @@ function DriverPortalPage() {
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {[1, 2, 3].map((number) => {
                   const key = `${profile.gender.toLowerCase()}-${number}`
-                  return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} onClick={() => saveAvatarSelection(key)} disabled={busy} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
+                  return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} aria-busy={savingAvatar} onClick={() => saveAvatarSelection(key)} disabled={savingAvatar} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.45)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
                     <img className="aspect-square w-full object-cover" src={driverPortraitImage(profile.gender, key)} alt={`${profile.gender} ${key.endsWith('-1') ? 'locs' : key.endsWith('-2') ? 'afro' : 'rider'} portrait`} />
                   </button>
                 })}
@@ -2808,7 +2850,7 @@ function DriverPortalPage() {
       </section>
       </div>
 
-      <div className="space-y-5 lg:col-span-8">
+      <div className="flex flex-col gap-5 lg:col-span-8">
       {error && <Notice error>{error}</Notice>}
 
       {!pin && (
@@ -2819,7 +2861,7 @@ function DriverPortalPage() {
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 text-white shadow-lg sm:p-6">
+      <section className="order-3 rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 text-white shadow-lg sm:p-6">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Your Progress</h2><button type="button" className={`${secondaryButtonClass} px-3 py-2`} onClick={refreshProfile} disabled={busy}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh Status'}</button></div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <PortalProgressStep number="01" title="Application Received" state="complete" detail="Your application is in our system." expanded={expandedProgressStep === '01'} onClick={() => setExpandedProgressStep((current) => current === '01' ? '' : '01')} details={[`Application status: ${statusText}`, `Ghana Card: ${cardStatus}`, `Guarantors: ${guarantorStatus}`]} />
@@ -2829,7 +2871,7 @@ function DriverPortalPage() {
         {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the Ibis Mobility & Fleet Services desk if you need help or would like clarification.</div>}
       </section>
 
-      <section className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
+      <section className="order-1 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className={`traffitech-radar relative rounded-xl border border-amber-300/30 bg-amber-400/10 p-2.5 text-amber-200 ${gps || activeSector ? 'is-active' : ''}`}><span className="traffitech-radar-pulse" style={{ borderColor: 'rgba(251,191,36,0.8)' }} aria-hidden="true" /><ShieldCheck size={22} aria-hidden="true" /></div>
@@ -2925,7 +2967,7 @@ function DriverPortalPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-rose-500/40 bg-gradient-to-br from-[#250B13] via-[#170D18] to-[#0F172A] p-5 text-white shadow-lg shadow-rose-950/20 sm:p-6">
+      <section className="order-4 rounded-2xl border border-rose-500/40 bg-gradient-to-br from-[#250B13] via-[#170D18] to-[#0F172A] p-5 text-white shadow-lg shadow-rose-950/20 sm:p-6">
         <div className="flex items-start gap-3">
           <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 p-2.5 text-rose-200"><MapPin size={22} aria-hidden="true" /></div>
           <div>
@@ -2959,7 +3001,7 @@ function DriverPortalPage() {
         </div>}
       </section>
 
-      <section className="rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
+      <section className="order-2 rounded-2xl border border-amber-400/25 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6">
         <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" /><h2 className="text-lg font-bold">Selected Vehicle &amp; Terms</h2></div>
         <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
         <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{profile.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{profile.vehicle_condition || 'Slightly Used'}</span>{profile.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {profile.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
