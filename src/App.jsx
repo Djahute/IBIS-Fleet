@@ -31,6 +31,16 @@ const DIASPORA_COUNTRIES = {
   'Australia (+61)': { dial: '+61', postal: 'State & Postcode', phone: '+61 412 345 678', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and custody documents.' },
   'Other Overseas Country': { dial: '+', postal: 'Postal / ZIP Code & City', phone: '+<country code> ...', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and inspection authority.' }
 }
+const INTERNATIONAL_PHONE_PREFIX_OPTIONS = [
+  { value: '+44', label: '🇬🇧 +44 UK' },
+  { value: '+1', label: '🇺🇸 +1 US/CA' },
+  { value: '+49', label: '🇩🇪 +49 DE' },
+  { value: '+31', label: '🇳🇱 +31 NL' },
+  { value: '+39', label: '🇮🇹 +39 IT' },
+  { value: '+971', label: '🇦🇪 +971 UAE' },
+  { value: '+233', label: '🇬🇭 +233 GH' },
+  { value: 'other', label: '+ Other' }
+]
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
 const paymentChoices = ['Daily', 'Weekly', 'Monthly']
 const locations = GREATER_ACCRA_LOCATIONS
@@ -108,7 +118,7 @@ const FLEET_VEHICLE_IMAGES = {
   'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
 }
 
-function FleetVehicleVisual({ name = '', category = '', className = '', compact = false, large = false }) {
+function FleetVehicleVisual({ name = '', category = '', className = '', compact = false, large = false, inventory = false }) {
   const vehicleName = String(name || '')
   const normalizedName = vehicleName.toLocaleLowerCase()
   const matchingModel = Object.entries(FLEET_VEHICLE_IMAGES).find(([model]) => (
@@ -122,7 +132,7 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${large ? 'h-44 p-3 sm:h-48' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] ${className}`}>
+    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] ${className}`}>
       <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain" />
     </div>
   )
@@ -453,12 +463,12 @@ function VehicleThumbnail({ photoUrl, alt, className = '' }) {
   )
 }
 
-function VehicleSpecStrip({ deposit, weeklyRate, monthlyRate, term, condition }) {
+function VehicleSpecStrip({ deposit, weeklyRate, monthlyRate, term, condition, weeklyLabel = 'Weekly Rate' }) {
   const hasValue = (value) => value !== null && value !== undefined && value !== ''
   const metrics = [
     { label: 'Deposit', value: hasValue(deposit) ? `GHS ${money(deposit)}` : '—' },
     {
-      label: 'Weekly Rate',
+      label: weeklyLabel,
       value: hasValue(weeklyRate) ? `GHS ${money(weeklyRate)}` : '—',
       detail: hasValue(monthlyRate) ? `GHS ${money(monthlyRate)}/mo` : ''
     },
@@ -502,6 +512,87 @@ const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 roun
 const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-100 shadow-sm transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-500/40 disabled:cursor-not-allowed disabled:opacity-50'
 const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50'
 const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+
+function ghanaNationalPhoneNumber(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  const withoutCountryCode = digits.startsWith('233') ? digits.slice(3) : digits
+  return withoutCountryCode.startsWith('0') ? withoutCountryCode.slice(1) : withoutCountryCode
+}
+
+function ghanaPhoneE164(phone) {
+  const national = ghanaNationalPhoneNumber(phone)
+  return national ? `+233${national}` : ''
+}
+
+function internationalPhoneE164(dialCode, phone) {
+  const dialDigits = String(dialCode || '').replace(/\D/g, '')
+  if (!dialDigits) return ''
+  let nationalDigits = String(phone || '').replace(/\D/g, '')
+  if (String(phone || '').trim().startsWith('+') && nationalDigits.startsWith(dialDigits)) {
+    nationalDigits = nationalDigits.slice(dialDigits.length)
+  }
+  if (nationalDigits.startsWith('0')) nationalDigits = nationalDigits.slice(1)
+  return nationalDigits ? `+${dialDigits}${nationalDigits}` : ''
+}
+
+function normalizedInternationalDialCode(value) {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '')
+  return digits ? `+${digits.slice(0, 3)}` : ''
+}
+
+function GhanaPhoneField({ label, value, onChange, required = false, placeholder = '24 123 4567' }) {
+  return <Field label={label}>
+    <div className="flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
+      <span className="inline-flex shrink-0 items-center rounded-l-xl border border-slate-700 border-r-0 bg-[#080E1E] px-3 text-sm font-bold text-emerald-200">🇬🇭 +233</span>
+      <input
+        className="min-w-0 flex-1 rounded-r-xl border border-slate-700 border-l-0 bg-[#080E1E] px-3 py-3 text-white shadow-inner outline-none transition placeholder:text-slate-500 focus:border-amber-500"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        value={ghanaNationalPhoneNumber(value)}
+        onChange={(event) => onChange(ghanaPhoneE164(event.target.value))}
+        placeholder={placeholder}
+        required={required}
+      />
+    </div>
+  </Field>
+}
+
+function InternationalPhoneField({ prefixOption, otherDialCode, value, onPrefixChange, onOtherDialCodeChange, onChange, required = false }) {
+  return <Field label="International Phone / WhatsApp">
+    <div className="flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
+      <select
+        aria-label="International dialing prefix"
+        className="w-32 shrink-0 rounded-l-xl border border-slate-700 bg-[#080E1E] px-2 py-3 text-xs font-semibold text-white outline-none focus:border-amber-500"
+        value={prefixOption}
+        onChange={(event) => onPrefixChange(event.target.value)}
+      >
+        {INTERNATIONAL_PHONE_PREFIX_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      {prefixOption === 'other' && <input
+        aria-label="Other international dialing code"
+        className="w-16 shrink-0 border border-slate-700 border-l-0 bg-[#080E1E] px-2 py-3 text-xs text-white outline-none focus:border-amber-500"
+        type="text"
+        inputMode="tel"
+        maxLength={4}
+        value={otherDialCode}
+        onChange={(event) => onOtherDialCodeChange(event.target.value)}
+        placeholder="+code"
+        required={required}
+      />}
+      <input
+        className="min-w-0 flex-1 rounded-r-xl border border-slate-700 border-l-0 bg-[#080E1E] px-3 py-3 text-white shadow-inner outline-none transition placeholder:text-slate-500 focus:border-amber-500"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel-national"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Number without country code"
+        required={required}
+      />
+    </div>
+  </Field>
+}
 
 function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onVerify, onPlace, canPlace = true, onDelete, busy }) {
   if (!itemCount) return null
@@ -796,6 +887,9 @@ function ListVehiclePage() {
     ['Commercial Dealership / Lot', '4', 'Commercial Dealership', 'Showroom & lot inventory'],
   ]
   const [ownerTrack, setOwnerTrack] = useState('')
+  const [diasporaPrefixOption, setDiasporaPrefixOption] = useState('+44')
+  const [diasporaOtherDialCode, setDiasporaOtherDialCode] = useState('')
+  const [diasporaLocalPhone, setDiasporaLocalPhone] = useState('')
   const [form, setForm] = useState({
     dealer_name: '', dealer_phone: '', lot_location: '', vehicle_category: 'Compact Car',
     condition: 'Slightly Used', make_model_year: '', specs_summary: '', base_deposit: '',
@@ -822,6 +916,9 @@ function ListVehiclePage() {
 
   function chooseTrack(track) {
     setOwnerTrack(track)
+    setDiasporaPrefixOption('+44')
+    setDiasporaOtherDialCode('')
+    setDiasporaLocalPhone('')
     setSubmitted(false)
     setError('')
     setConfirmed(false)
@@ -837,6 +934,57 @@ function ListVehiclePage() {
       diaspora_owner_name: '', diaspora_owner_phone: '', diaspora_owner_email: '', diaspora_postal_code: '',
       has_form_c: false, has_commercial_insurance: false, has_gps_tracker: false,
       inspection_lat: null, inspection_lng: null, google_maps_url: ''
+    }))
+  }
+
+  function changeDiasporaCountry(event) {
+    const country = event.target.value
+    const countryDialCode = DIASPORA_COUNTRIES[country]?.dial || ''
+    const isListedPrefix = INTERNATIONAL_PHONE_PREFIX_OPTIONS.some((option) => option.value === countryDialCode)
+    const nextPrefixOption = isListedPrefix ? countryDialCode : 'other'
+    const nextOtherDialCode = nextPrefixOption === 'other' && countryDialCode !== '+' ? countryDialCode : ''
+    const nextDialCode = nextPrefixOption === 'other' ? nextOtherDialCode : nextPrefixOption
+    setDiasporaPrefixOption(nextPrefixOption)
+    setDiasporaOtherDialCode(nextOtherDialCode)
+    setForm((current) => ({
+      ...current,
+      diaspora_country: country,
+      diaspora_owner_phone: internationalPhoneE164(nextDialCode, diasporaLocalPhone)
+    }))
+  }
+
+  function changeDiasporaPrefix(option) {
+    setDiasporaPrefixOption(option)
+    const nextOtherDialCode = option === 'other' ? '' : diasporaOtherDialCode
+    setDiasporaOtherDialCode(nextOtherDialCode)
+    const nextDialCode = option === 'other' ? nextOtherDialCode : option
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(nextDialCode, diasporaLocalPhone)
+    }))
+  }
+
+  function changeDiasporaOtherDialCode(value) {
+    const nextOtherDialCode = normalizedInternationalDialCode(value)
+    setDiasporaOtherDialCode(nextOtherDialCode)
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(nextOtherDialCode, diasporaLocalPhone)
+    }))
+  }
+
+  function changeDiasporaPhone(value) {
+    let nationalDigits = String(value || '').replace(/\D/g, '')
+    const dialCode = diasporaPrefixOption === 'other' ? diasporaOtherDialCode : diasporaPrefixOption
+    const dialDigits = String(dialCode || '').replace(/\D/g, '')
+    if (String(value || '').trim().startsWith('+') && dialDigits && nationalDigits.startsWith(dialDigits)) {
+      nationalDigits = nationalDigits.slice(dialDigits.length)
+    }
+    if (nationalDigits.startsWith('0')) nationalDigits = nationalDigits.slice(1)
+    setDiasporaLocalPhone(nationalDigits)
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(dialCode, nationalDigits)
     }))
   }
 
@@ -1016,63 +1164,66 @@ function ListVehiclePage() {
                     <p className="text-sm font-bold text-amber-200">{ownerTrack}</p>
                     <button type="button" className={secondaryButtonClass} onClick={() => setOwnerTrack('')}>← Switch Owner Track</button>
                   </div>
-                  <form className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2" onSubmit={submit}>
+                  <form className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" onSubmit={submit}>
                     {isGhanaTrack && (
                       <>
                         <Field label={ownerTrack.includes('Motorbike') ? 'Bike Owner Full Name' : 'Owner Full Name'}><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
                         <Field label="Owner Ghana Card"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} placeholder="GHA-XXXXXXXXX-X" pattern="GHA-[0-9]{9}-[0-9]" required /></Field>
-                        <Field label="Ghana Phone / WhatsApp" icon={Phone}><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} placeholder="059 286 7978" required /></Field>
+                        <GhanaPhoneField label="Ghana Phone / WhatsApp" value={form.dealer_phone} onChange={(phone) => setForm((current) => ({ ...current, dealer_phone: phone }))} required />
                         <Field label={ownerTrack.includes('Motorbike') ? 'Bike Plate / Chassis No.' : 'Car Plate No.'}><input className={inputClass} value={form.plate_number} onChange={update('plate_number')} required /></Field>
-                        <div className="md:col-span-2"><Field label="Residential Home Address in Ghana"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
+                        <div className="md:col-span-2 lg:col-span-3"><Field label="Residential Home Address in Ghana"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
                       </>
                     )}
                     {isDiaspora && (
-                      <>
-                        <div className="md:col-span-2 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4 sm:p-5">
-                          <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">1. Diaspora Owner Details</p>
-                          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field label="Diaspora Owner Full Name"><input className={inputClass} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} required /></Field>
-                            <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={update('diaspora_country')} required><option value="">Select country</option>{Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}</select></Field>
-                            <Field label={`Overseas WhatsApp / Mobile${diasporaCountry ? ` (${diasporaCountry.dial})` : ''}`}><input className={inputClass} type="tel" value={form.diaspora_owner_phone} onChange={update('diaspora_owner_phone')} placeholder={diasporaCountry?.phone || '+<country code> ...'} required /></Field>
-                            <Field label="Owner Email Address"><input className={inputClass} type="email" value={form.diaspora_owner_email} onChange={update('diaspora_owner_email')} placeholder="owner@example.com" required /></Field>
-                            <Field label="Ghana Card OR Passport No."><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} required /></Field>
-                            <Field label={diasporaCountry?.postal || 'Postal / ZIP Code & City'}><input className={inputClass} value={form.diaspora_postal_code} onChange={update('diaspora_postal_code')} placeholder={diasporaCountry?.postal || 'Enter postal or ZIP details'} required /></Field>
-                            <div className="md:col-span-2"><Field label="Overseas Street Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} required /></Field></div>
-                            {diasporaCountry && <div className="md:col-span-2 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-3 text-sm leading-relaxed text-cyan-100"><span className="font-bold">Documentation note:</span> {diasporaCountry.note}</div>}
-                          </div>
+                      <div className="md:col-span-2 lg:col-span-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4 sm:p-5">
+                        <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Overseas Owner &amp; Accra Custodian Details</p>
+                        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                          <Field label="Owner Full Name"><input className={inputClass} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} required /></Field>
+                          <Field label="Country of Residence"><select className={inputClass} value={form.diaspora_country} onChange={changeDiasporaCountry} required><option value="">Select country</option>{Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}</select></Field>
+                          <InternationalPhoneField
+                            prefixOption={diasporaPrefixOption}
+                            otherDialCode={diasporaOtherDialCode}
+                            value={diasporaLocalPhone}
+                            onPrefixChange={changeDiasporaPrefix}
+                            onOtherDialCodeChange={changeDiasporaOtherDialCode}
+                            onChange={changeDiasporaPhone}
+                            required
+                          />
+                          <Field label="Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} required /></Field>
+                          <Field label="Overseas Email Address"><input className={inputClass} type="email" value={form.diaspora_owner_email} onChange={update('diaspora_owner_email')} placeholder="owner@example.com" required /></Field>
+                          <Field label={diasporaCountry?.postal || 'Postal / ZIP Code & City'}><input className={inputClass} value={form.diaspora_postal_code} onChange={update('diaspora_postal_code')} placeholder={diasporaCountry?.postal || 'Enter postal or ZIP details'} required /></Field>
+                          <div className="md:col-span-2 lg:col-span-3"><Field label="Overseas Street Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.overseas_home_address} onChange={update('overseas_home_address')} required /></Field></div>
+                          <div className="md:col-span-2 lg:col-span-3 border-t border-amber-400/20 pt-4"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Accra Local Custodian</h3></div>
+                          <Field label="Accra Local Caretaker Full Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} required /></Field>
+                          <GhanaPhoneField label="Caretaker Ghana Phone" value={form.local_caretaker_phone} onChange={(phone) => setForm((current) => ({ ...current, local_caretaker_phone: phone }))} required />
+                          <Field label="Accra Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+                          <Field label="Caretaker GhanaPostGPS"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>
+                          {diasporaCountry && <p className="md:col-span-2 lg:col-span-3 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-3 text-sm leading-relaxed text-cyan-100"><span className="font-bold">Documentation note:</span> {diasporaCountry.note}</p>}
                         </div>
-                        <div className="md:col-span-2 rounded-2xl border border-amber-400/30 bg-slate-900/50 p-4 sm:p-5">
-                          <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">2. Local Caretaker in Ghana</p>
-                          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} required /></Field>
-                            <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} placeholder="059 286 7978" required /></Field>
-                            <Field label="Accra Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
-                            <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>
-                          </div>
-                        </div>
-                      </>
+                      </div>
                     )}
                     {isDealer && (
                       <>
                         <Field label="Dealership / Lot Name"><input className={inputClass} value={form.dealer_name} onChange={update('dealer_name')} required /></Field>
-                        <Field label="Lot Manager Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
-                        <div className="md:col-span-2"><Field label="Showroom Business Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
+                        <GhanaPhoneField label="Lot Manager Phone" value={form.dealer_phone} onChange={(phone) => setForm((current) => ({ ...current, dealer_phone: phone }))} required />
+                        <div className="md:col-span-2 lg:col-span-3"><Field label="Showroom Business Address"><textarea className={`${inputClass} min-h-20 resize-y`} value={form.owner_home_address} onChange={update('owner_home_address')} required /></Field></div>
                         <Field label="Showroom Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
                       </>
                     )}
-                    {!isDealer && <Field label="Greater Accra Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>}
+                    {!isDealer && !isDiaspora && <Field label="Greater Accra Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>}
                     {!isDiaspora && <Field label={isDealer ? 'GhanaPostGPS Address' : 'GhanaPostGPS Digital Address'}><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field>}
+                    {isDiaspora && <div className="md:col-span-2 lg:col-span-3 rounded-xl border border-amber-400/25 bg-amber-500/5 p-3"><h3 className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Vehicle Asset Specifications &amp; Financial Terms</h3></div>}
                     <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}>{presetCategories().map((category) => <option key={category}>{category}</option>)}</select></Field>
                     <Field label="Vehicle Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Brand New</option><option>Slightly Used</option></select></Field>
                     <Field label="Make, Model & Year"><input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} required /></Field>
-                    <div className="md:col-span-2"><Field label="Specs Summary"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} /></Field></div>
+                    <div className="md:col-span-2 lg:col-span-3"><Field label="Specs Summary"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} /></Field></div>
                     <Field label="Base Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_deposit} onChange={update('base_deposit')} required /></Field>
                     <Field label="Base Weekly Rate (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_weekly_rate} onChange={update('base_weekly_rate')} required /></Field>
                     <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_months} onChange={update('contract_months')} required /></Field>
-                    <div className="md:col-span-2"><Field label="Insurance & GPS Terms"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required /></Field></div>
+                    <div className="md:col-span-2 lg:col-span-3"><Field label="Insurance & GPS Terms"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.insurance_gps_terms} onChange={update('insurance_gps_terms')} required /></Field></div>
                     <div className="md:col-span-2 flex flex-wrap gap-3"><button type="button" className={secondaryButtonClass} onClick={pinInspectionLocation}><MapPin size={16} />Pin Inspection Location on Google Maps</button>{form.google_maps_url && <a className="inline-flex items-center rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm font-bold text-cyan-200" href={form.google_maps_url} target="_blank" rel="noreferrer">Open Inspection Pin</a>}</div>
                     <div className="md:col-span-2"><Field label="Vehicle Photo (Optional)"><input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" onChange={choosePhoto} />{photoPreview && <img className="mt-3 h-32 w-full rounded-xl border border-slate-600 object-cover" src={photoPreview} alt="Vehicle photo preview" />}</Field></div>
-                    <div className="md:col-span-2 flex flex-col gap-3">
+                    <div className={`md:col-span-2 lg:col-span-3 ${isDiaspora ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-3'}`}>
                       {isGhanaTrack && ownerTrack.includes('Motorbike') ? (
                         [['has_form_c','DVLA Registration'],['has_commercial_insurance','Commercial Rider Insurance'],['has_gps_tracker','GPS Tracker + Remote Cut-Off']].map(([key,label]) => <label key={key} className="flex items-center gap-3 rounded-xl border border-amber-400/30 p-3 text-sm text-slate-200"><input className="sr-only" type="checkbox" checked={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.checked }))} /><span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${form[key] ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}><Check size={14} /></span>{label}</label>)
                       ) : (
@@ -1080,8 +1231,8 @@ function ListVehiclePage() {
                       )}
                       <label className="flex items-center gap-3 rounded-xl border border-amber-400/30 p-3 text-sm text-slate-200"><input className="sr-only" type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${confirmed ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-400 bg-slate-900 text-transparent'}`}><Check size={14} /></span>I confirm ownership/custody authority and readiness for inspection.</label>
                     </div>
-                    {error && <div className="md:col-span-2"><Notice error>{error}</Notice></div>}
-                    <div className="md:col-span-2"><button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Vehicle for Review'}</button></div>
+                    {error && <div className="md:col-span-2 lg:col-span-3"><Notice error>{error}</Notice></div>}
+                    <div className="md:col-span-2 lg:col-span-3"><button className={buttonClass} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit Vehicle for Review'}</button></div>
                   </form>
                 </>
               )
@@ -2093,7 +2244,7 @@ function ApplyPage() {
                     />
                     {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
                   </Field>
-                  <Field label="Phone / WhatsApp Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="off" /></Field>
+                  <GhanaPhoneField label="Phone / WhatsApp Number" value={form.phone_number} onChange={(phone) => setForm((current) => ({ ...current, phone_number: phone }))} required />
                   <Field label="Create 4-Digit Portal PIN" icon={LockKeyhole}>
                     <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Choose a private PIN" autoComplete="off" required />
                     <p className="mt-2 text-xs font-normal leading-relaxed text-slate-500">Choose a PIN you do not use elsewhere. Do not use the last digits of your Ghana Card.</p>
@@ -2201,9 +2352,7 @@ function ApplyPage() {
                             <Field label="Full Name">
                               <input className={inputClass} value={form[`guarantor_${number}_name`]} onChange={update(`guarantor_${number}_name`)} required autoComplete="off" />
                             </Field>
-                            <Field label="Phone Number">
-                              <input className={inputClass} type="tel" value={form[`guarantor_${number}_phone`]} onChange={update(`guarantor_${number}_phone`)} required autoComplete="off" />
-                            </Field>
+                            <GhanaPhoneField label="Phone Number" value={form[`guarantor_${number}_phone`]} onChange={(phone) => setForm((current) => ({ ...current, [`guarantor_${number}_phone`]: phone }))} required />
                             <Field label="Ghana Card Number">
                               <input className={inputClass} value={form[`guarantor_${number}_ghana_card`]} onChange={update(`guarantor_${number}_ghana_card`)} placeholder="GHA-000000000-0" pattern="GHA-[0-9]{9}-[0-9]" required autoComplete="off" />
                             </Field>
@@ -4805,12 +4954,12 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         </div> : <p className="mt-4 rounded-xl border border-slate-700 bg-[#080E1E] p-5 text-center text-sm text-slate-400">No incoming owner submissions are awaiting review.</p>}
     </section>}
     {!submissionsOnly && <>
-    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><h2 className="text-xl font-bold text-white">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-300">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><h2 className="text-xl font-bold uppercase tracking-wide text-white">{editingVehicleId !== null ? 'Update Lot Vehicle Terms' : 'Add New Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-300">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
-        <Field label="Greater Accra Lot Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
-        <Field label="Dealer Phone"><input className={inputClass} type="tel" value={form.dealer_phone} onChange={update('dealer_phone')} required /></Field>
-        <Field label="Owner / Dealer Category"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Private Car Owner (Ghana)</option><option>Private Motorbike Owner (Ghana)</option><option>Diaspora / Overseas Vehicle Owner</option><option>Commercial Dealership / Lot</option></select></Field>
+        <Field label="Greater Accra Zone / Lot Location"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
+        <GhanaPhoneField label="Dealer Phone" value={form.dealer_phone} onChange={(phone) => setForm((current) => ({ ...current, dealer_phone: phone }))} required />
+        <Field label="Owner / Source Track"><select className={inputClass} value={form.owner_type} onChange={update('owner_type')}><option>Private Car Owner (Ghana)</option><option>Private Motorbike Owner (Ghana)</option><option>Diaspora / Overseas Vehicle Owner</option><option>Commercial Dealership / Lot</option></select></Field>
         {form.owner_type.includes('Diaspora') ? (
           <>
             <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-amber-400/30 p-4">
@@ -4833,7 +4982,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
               <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-700">2. Local Caretaker in Ghana</p>
               <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="Local Caretaker Name"><input className={inputClass} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} /></Field>
-                <Field label="Local Caretaker Ghana Phone"><input className={inputClass} type="tel" value={form.local_caretaker_phone} onChange={update('local_caretaker_phone')} placeholder="059 286 7978" /></Field>
+                <GhanaPhoneField label="Local Caretaker Ghana Phone" value={form.local_caretaker_phone} onChange={(phone) => setForm((current) => ({ ...current, local_caretaker_phone: phone }))} />
                 <Field label="Accra Inspection Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')}><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
                 <div className="sm:col-span-2 lg:col-span-3"><Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} placeholder="GA-123-4567" /></Field></div>
               </div>
@@ -4845,9 +4994,14 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         {!form.owner_type.includes('Diaspora') && <Field label="Owner Ghana Card / Passport ID"><input className={inputClass} value={form.owner_ghana_card} onChange={update('owner_ghana_card')} /></Field>}
         <Field label="Plate / Chassis No."><input className={inputClass} value={form.plate_number} onChange={(event) => setForm((current) => ({ ...current, plate_number: event.target.value, plate_or_chassis: event.target.value }))} /></Field>
         {!form.owner_type.includes('Diaspora') && <Field label="GhanaPostGPS Digital Address"><input className={inputClass} value={form.digital_address} onChange={update('digital_address')} /></Field>}
-        <Field label="Car Model"><input className={inputClass} value={form.car_model} onChange={update('car_model')} required /></Field>
-        <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
+        <Field label="Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}><option>Compact Car</option><option>Electric Vehicle (EV)</option><option>Motorbike</option></select></Field>
         <Field label="Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Slightly Used</option><option>Brand New</option></select></Field>
+        <Field label="Make, Model & Year">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] gap-2">
+            <input aria-label="Make and model" className={inputClass} value={form.car_model} onChange={update('car_model')} required />
+            <input aria-label="Vehicle year" className={inputClass} type="number" min="1900" max="2100" value={form.car_year} onChange={update('car_year')} required />
+          </div>
+        </Field>
         <div className="sm:col-span-2 lg:col-span-3">
           <span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -4859,14 +5013,13 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
             <textarea className={`${inputClass} min-h-20 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} placeholder="Engine/battery, range/fuel economy, transmission and features" />
           </Field>
         </div>
-        <Field label="Car Year"><input className={inputClass} type="number" min="1900" max="2100" value={form.car_year} onChange={update('car_year')} required /></Field>
         <Field label="Dealer Cash Price (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_cash_price} onChange={update('dealer_cash_price')} required /></Field>
-        <Field label="Dealer Net Weekly (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_net_weekly} onChange={update('dealer_net_weekly')} required /></Field>
-        <Field label="Initial Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.initial_deposit} onChange={update('initial_deposit')} /></Field>
+        <Field label="Weekly Rate GHS"><input className={inputClass} type="number" min="0" step="0.01" value={form.dealer_net_weekly} onChange={update('dealer_net_weekly')} required /></Field>
+        <Field label="Base Deposit GHS"><input className={inputClass} type="number" min="0" step="0.01" value={form.initial_deposit} onChange={update('initial_deposit')} /></Field>
         <Field label="Transmission"><select className={inputClass} value={form.transmission} onChange={update('transmission')}><option>Automatic</option><option>Manual</option></select></Field>
-        <Field label="Vehicle Status"><select className={inputClass} value={form.status} onChange={update('status')}>{vehicleFormStatuses.map((status) => <option key={status}>{status}</option>)}</select></Field>
+        <Field label="Availability Status"><select className={inputClass} value={form.status} onChange={update('status')}>{vehicleFormStatuses.map((status) => <option key={status}>{status}</option>)}</select></Field>
         <div className="sm:col-span-2 lg:col-span-3">
-          <Field label="Insurance & GPS Tracker Terms">
+          <Field label="Key Requirements & Notes">
             <input className={inputClass} list="insurance-tracker-term-presets" value={form.insurance_tracker_terms} onChange={update('insurance_tracker_terms')} placeholder="Choose a preset or enter custom terms" />
             <datalist id="insurance-tracker-term-presets">
               <option value="Driver pays Insurance + GPS upfront" />
@@ -4875,7 +5028,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
             </datalist>
           </Field>
         </div>
-        <Field label="Contract Duration (Months)"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
+        <Field label="Contract Duration"><input className={inputClass} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required /></Field>
         <Field label="Finder's Fee (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.finders_fee_ghs} onChange={update('finders_fee_ghs')} required /></Field>
         <Field label="Weekly Commission (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.weekly_commission_ghs} onChange={update('weekly_commission_ghs')} required /></Field>
         <Field label="Vehicle Photo (Optional)">
@@ -4888,7 +5041,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         {warning && <div className="sm:col-span-2 lg:col-span-3"><Notice>{warning}</Notice></div>}
         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
           <button type="submit" className={buttonClass} disabled={busy}>
-            {busy ? 'Saving...' : editingVehicleId !== null ? <><Check size={18} />Update Vehicle</> : <><Plus size={18} />Add Vehicle</>}
+            {busy ? 'Publishing…' : editingVehicleId !== null ? <><Check size={18} />Update Terms</> : <><Plus size={18} />Publish Vehicle to Lot</>}
           </button>
           {editingVehicleId !== null && <button type="button" className={secondaryButtonClass} onClick={cancelEdit} disabled={busy}>Cancel Edit</button>}
         </div>
@@ -4896,7 +5049,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
     </section>
     </>}
     {!submissionsOnly && <>
-    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-white">Saved Lot Vehicles</h2></div><div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold uppercase tracking-wide text-white">Active Lot Inventory ({listed.length} Units)</h2></div><div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Lot location</span><select aria-label="Filter by lot location" className={`${inputClass} w-full min-w-0`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option value="All">All locations</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></label>
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Vehicle status</span><select aria-label="Filter by vehicle status" className={`${inputClass} w-full min-w-0`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option value="All">All statuses</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
       <button type="button" className={`${secondaryButtonClass} w-full sm:w-auto`} onClick={exportVehicles}>Export CSV</button>
@@ -4915,15 +5068,23 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
           busy={deleting}
         />
       </div>
-      {listed.length === 0 ? <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} selected={selectedIds.has(vehicle.id)} onToggleSelected={toggleVehicleSelected} onEdit={editVehicle} onDelete={handleDeletedVehicles} onRefresh={onRefresh} onWarning={setWarning} saving={busy || deleting} />)}</div>}
+      {listed.length === 0 ? <p className="rounded-lg border border-slate-700 bg-[#080E1E] p-6 text-center text-sm text-slate-400">No lot vehicles found for these filters.</p> : <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} selected={selectedIds.has(vehicle.id)} onToggleSelected={toggleVehicleSelected} onEdit={editVehicle} onDelete={handleDeletedVehicles} onRefresh={onRefresh} onUpdate={onUpdate} onWarning={setWarning} saving={busy || deleting} />)}</div>}
     </section>
     </>}
   </div>
 }
 
-function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, onRefresh, onWarning, saving }) {
+function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, onRefresh, onUpdate, onWarning, saving }) {
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
+  const status = vehicle.status || 'Available'
+  const driverRequirements = [
+    vehicle.specs_summary,
+    vehicle.insurance_tracker_terms,
+    vehicle.has_form_c ? 'DVLA / Form C' : '',
+    vehicle.has_commercial_insurance ? 'Commercial Insurance' : '',
+    vehicle.has_gps_tracker ? 'GPS Tracker' : ''
+  ].filter(Boolean)
 
   async function setStatus(status) {
     if (working || saving) return
@@ -4937,6 +5098,7 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
         .select('id')
       if (updateError) { setError(updateError.message); return }
       if (!updatedRows?.length) { setError('The vehicle was not found or could not be updated.'); return }
+      onUpdate(vehicle.id, { status })
       onToggleSelected(vehicle.id, false)
       onRefresh()
     } catch (updateError) {
@@ -4944,6 +5106,14 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
     } finally {
       setWorking(false)
     }
+  }
+
+  function toggleStatus() {
+    if (status === 'Placed') {
+      setError('Placed vehicles must be unassigned in Driver Pipeline before their status can be changed.')
+      return
+    }
+    setStatus(status === 'Available' ? 'Reserved' : 'Available')
   }
 
   async function deleteVehicle() {
@@ -4984,55 +5154,44 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
     }
   }
 
-  return <article className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 sm:p-5">
-    <div className="flex items-start gap-3">
+  return <article className="gold-rim min-w-0 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-xl shadow-black/20">
+    <div className="flex items-start gap-3 p-4 pb-0">
       <label className="mt-1 flex shrink-0 cursor-pointer items-center" aria-label={`Select ${vehicle.car_model} ${vehicle.car_year}`}>
         <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selected} onChange={(event) => onToggleSelected(vehicle.id, event.target.checked)} disabled={working || saving} />
       </label>
       <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="break-words font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
-            <p className="mt-1 break-words text-sm text-slate-600">{vehicle.lot_name} · {vehicle.lot_location} · {vehicle.plate_or_chassis}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-900">{vehicle.owner_type || 'Commercial Dealership'}</span><span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span></div>
-            {vehicle.specs_summary && <p className="mt-2 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
-            <p className="mt-1 break-words text-sm text-slate-600">{vehicle.transmission || 'Automatic'} transmission{vehicle.initial_deposit != null && ` · Initial Deposit: GHS ${money(vehicle.initial_deposit)}`}</p>
-            {vehicle.insurance_tracker_terms && <p className="mt-2 break-words text-xs font-medium text-amber-700">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
-            {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 break-words text-xs text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
-            {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
-            {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
-            {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
-              <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
-                <p className="font-bold text-amber-900">Diaspora Owner</p>
-                <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
-                {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${normalizeInternationalWhatsApp(vehicle.diaspora_owner_phone)}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
-                {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
-                {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
-                {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
-                {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
-              </div>
-            )}
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {vehicle.has_form_c && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">DVLA / Form C</span>}
-              {vehicle.has_commercial_insurance && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Commercial Insurance</span>}
-              {vehicle.has_gps_tracker && <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-800">GPS Tracker</span>}
-              {vehicle.google_maps_url && <a className="rounded-full border border-cyan-300 px-2 py-1 text-[10px] font-bold text-cyan-700" href={vehicle.google_maps_url} target="_blank" rel="noreferrer">Open in Google Maps</a>}
-            </div>
-          </div>
-          <span className="h-fit shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{vehicle.status || 'Available'}</span>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 break-words font-bold text-white">{vehicle.car_model} {vehicle.car_year}</h3>
+          <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${status === 'Available' ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200' : status === 'Placed' ? 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200' : 'border-amber-400/35 bg-amber-500/10 text-amber-200'}`}>{status}</span>
         </div>
+        <p className="mt-1 break-words text-xs text-slate-400">Plate No. {vehicle.plate_or_chassis || vehicle.plate_number || 'Not recorded'} · {vehicle.lot_location || 'Zone not recorded'}</p>
+        <p className="mt-1 break-words text-[11px] text-slate-500">{vehicle.owner_type || 'Commercial Dealership'} · {vehicle.vehicle_category || 'Compact Car'}</p>
       </div>
     </div>
-    <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="mb-3 mt-4 h-40 w-full" />
-    <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Dealer Net Weekly</p><p className="font-bold">GHS {money(vehicle.dealer_net_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Daily</p><p className="font-bold">GHS {money(vehicle.driver_all_in_daily)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Weekly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_weekly)}</p></div><div><p className="text-xs text-slate-500">Driver All-In Monthly</p><p className="font-bold">GHS {money(vehicle.driver_all_in_monthly)}</p></div></div>
-    <div className="mt-4 flex flex-wrap gap-2">
-      {vehicleStatuses.map((status) => <button key={status} type="button" aria-pressed={vehicle.status === status} className={vehicle.status === status ? buttonClass : secondaryButtonClass} onClick={() => setStatus(status)} disabled={working || saving}>{status}</button>)}
-      <button type="button" className={secondaryButtonClass} onClick={() => onEdit(vehicle)} disabled={working || saving}>Edit</button>
-      <button type="button" className="inline-flex items-center gap-1 rounded-xl border border-red-300/70 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50" onClick={deleteVehicle} disabled={working || saving}>
-        <Trash2 size={15} aria-hidden="true" />Delete
-      </button>
+    <FleetVehicleVisual name={vehicle.car_model || 'Fleet Vehicle'} category={vehicle.vehicle_category} inventory className="mx-4 mt-3" />
+    <div className="p-4 pt-3 sm:p-5 sm:pt-3">
+      <VehicleSpecStrip
+        deposit={vehicle.initial_deposit}
+        weeklyRate={vehicle.driver_all_in_weekly}
+        term={vehicle.contract_duration_months}
+        condition={vehicle.condition}
+        weeklyLabel="Weekly"
+      />
+      <div className="mt-3 rounded-lg border border-slate-700 bg-[#080E1E] p-3">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-amber-200">Driver Requirements</p>
+        {driverRequirements.length
+          ? <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-300">{driverRequirements.map((requirement) => <li key={requirement} className="break-words">{requirement}</li>)}</ul>
+          : <p className="mt-1 text-xs text-slate-400">No driver requirements recorded yet.</p>}
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <button type="button" className={`${secondaryButtonClass} min-w-0 px-2 text-xs`} onClick={() => onEdit(vehicle)} disabled={working || saving}>Update Terms</button>
+        <button type="button" className={`${secondaryButtonClass} min-w-0 px-2 text-xs`} onClick={toggleStatus} disabled={working || saving || status === 'Placed'} title={status === 'Placed' ? 'Unassign the vehicle in Driver Pipeline before toggling its status.' : undefined}>{working ? 'Updating…' : 'Toggle Status'}</button>
+        <button type="button" className="inline-flex min-w-0 items-center justify-center gap-1 rounded-xl border border-rose-400/40 bg-rose-500/10 px-2 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50" onClick={deleteVehicle} disabled={working || saving}>
+          <Trash2 size={14} aria-hidden="true" />Remove
+        </button>
+      </div>
+      {error && <p role="alert" className="mt-2 break-words text-xs text-rose-200">{error}</p>}
     </div>
-    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </article>
 }
 
