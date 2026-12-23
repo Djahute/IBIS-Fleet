@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
-  ArrowLeft, BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
+  ArrowLeft, BadgeCheck, Bike, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
   CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
   ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
@@ -44,6 +44,12 @@ const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
 const DRIVER_PORTAL_PATH = '/driver-portal'
+const AppShellContext = createContext({
+  session: null,
+  portalDriver: null,
+  setPortalDriver: () => {},
+  signOutEverywhere: async () => {}
+})
 const FLEET_CATEGORIES = ['All Fleet', 'Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)']
 const FLEET_CONDITIONS = ['Brand New', 'Slightly Used']
 const STANDARD_FLEET_CATALOG = [
@@ -181,7 +187,29 @@ function normalizeGhanaPhoneNumber(phone) {
 }
 
 function isValidGhanaPhoneNumber(phone) {
-  return /^233\d{9}$/.test(normalizeGhanaPhoneNumber(phone))
+  const digits = String(phone || '').replace(/\D/g, '')
+  const local = digits.startsWith('233') ? `0${digits.slice(3)}` : digits
+  const allowedPrefixes = new Set(['020', '024', '025', '026', '027', '050', '053', '054', '055', '056', '057', '059'])
+  return /^0\d{9}$/.test(local)
+    && allowedPrefixes.has(local.slice(0, 3))
+    && !/^(\d)\1{6}$/.test(local.slice(3))
+}
+
+function isValidE164PhoneNumber(phone) {
+  return /^\+[1-9]\d{7,14}$/.test(String(phone || '').trim())
+}
+
+function isDisposableEmail(email) {
+  const domain = String(email || '').trim().toLowerCase().split('@').pop()
+  return new Set(['ddd.com', 'test.com', 'example.com', 'mailinator.com', 'tempmail.com', 'yopmail.com', '10minutemail.com']).has(domain)
+}
+
+function initialBearingDegrees(firstLatitude, firstLongitude, secondLatitude, secondLongitude) {
+  const radians = (degrees) => degrees * Math.PI / 180
+  const y = Math.sin(radians(secondLongitude - firstLongitude)) * Math.cos(radians(secondLatitude))
+  const x = Math.cos(radians(firstLatitude)) * Math.sin(radians(secondLatitude))
+    - Math.sin(radians(firstLatitude)) * Math.cos(radians(secondLatitude)) * Math.cos(radians(secondLongitude - firstLongitude))
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360
 }
 
 function normalizeInternationalWhatsApp(phone) {
@@ -262,6 +290,7 @@ async function removeDriverAvatar(photoUrl) {
 
 function Shell({ title, children, back }) {
   const navigate = useNavigate()
+  const { session, portalDriver, signOutEverywhere } = useContext(AppShellContext)
   const logoTaps = useRef({ count: 0, lastAt: 0 })
 
   useEffect(() => {
@@ -283,15 +312,24 @@ function Shell({ title, children, back }) {
     }
   }
 
+  async function handleSignOut() {
+    try {
+      await signOutEverywhere()
+    } catch (signOutError) {
+      showFloatingToast(signOutError instanceof Error ? `Sign out failed: ${signOutError.message}` : 'Sign out failed. Please try again.')
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
-        <div className="relative z-10 mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-4">
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
               <span className="block sm:hidden"><IbisLogo className="h-10 w-10" emblemOnly /></span>
+              <span className="ml-1 hidden max-w-[74px] flex-col text-left text-[7px] font-black uppercase leading-tight tracking-[0.1em] text-amber-100 min-[360px]:flex sm:hidden"><span>IBIS MOBILITY</span><span>&amp; FLEET SERVICES</span></span>
               <span className="hidden sm:block"><IbisLogo className="h-10 w-[205px] lg:w-[245px]" /></span>
             </button>
           </div>
@@ -301,14 +339,29 @@ function Shell({ title, children, back }) {
               <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
             </div>
           )}
-          <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="Main navigation">
-            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-500/50 px-2 py-2 text-[11px] font-semibold text-slate-100 transition hover:border-amber-400/70 hover:text-amber-200 sm:px-3 sm:text-sm" to="/">Home</Link>
-            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
-            <Link className="inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/50 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/10 sm:px-3 sm:text-sm" to="/driver-portal"><span className="lg:hidden">Portal</span><span className="hidden lg:inline">Driver Portal</span></Link>
+          <nav className="flex min-w-0 shrink items-center justify-end gap-1 sm:gap-1.5" aria-label="Main navigation">
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/">Home</Link>
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/apply"><span className="sm:hidden">Apply</span><span className="hidden sm:inline">Apply to Drive</span></Link>
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/list-vehicle"><span className="sm:hidden">List</span><span className="hidden sm:inline">List Asset</span></Link>
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/driver-portal"><span className="sm:hidden">Portal</span><span className="hidden sm:inline">Driver Portal</span></Link>
+            {(session?.user || portalDriver || session?.user?.app_metadata?.role === 'operations_admin') && (
+              <button type="button" onClick={handleSignOut} className="ml-0.5 inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 sm:ml-1 sm:px-3 sm:text-xs">
+                Sign Out
+              </button>
+            )}
           </nav>
         </div>
       </header>
       {children}
+      <footer className="concierge-bar fixed inset-x-0 bottom-0 z-[70] border-t border-amber-400/20 bg-[#090d16]/95 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
+          <p className="min-w-0 truncate text-[10px] font-semibold text-slate-200 sm:text-xs">Weija Operations Desk • +233 59 286 7978</p>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2 py-1.5 text-[9px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 sm:px-3 sm:text-xs" href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">WhatsApp Concierge</a>
+            <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[9px] font-semibold text-amber-200 transition hover:bg-amber-500/20 sm:px-3 sm:text-xs" href="tel:+233592867978">Call Desk</a>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }
@@ -665,9 +718,7 @@ function ListVehiclePage() {
       vehicle_category: track === 'Private Motorbike Owner (Ghana)' ? 'Motorbike'
         : track === 'Private Car Owner (Ghana)' ? 'Compact Car'
           : 'Compact Car',
-      make_model_year: track === 'Private Motorbike Owner (Ghana)' ? 'Haojue 115 / 125 2024'
-        : track === 'Private Car Owner (Ghana)' ? 'Toyota Vitz 2021'
-          : '',
+      make_model_year: '',
       owner_ghana_card: '', plate_number: '', owner_home_address: '', digital_address: '',
       diaspora_country: '', overseas_home_address: '', local_caretaker_name: '', local_caretaker_phone: '',
       diaspora_owner_name: '', diaspora_owner_phone: '', diaspora_owner_email: '', diaspora_postal_code: '',
@@ -713,6 +764,18 @@ function ListVehiclePage() {
     event.preventDefault()
     if (submissionInProgress.current) return
     setError('')
+    if (isDiaspora && !isValidE164PhoneNumber(form.diaspora_owner_phone)) {
+      setError('Enter the overseas owner phone in strict international E.164 format, for example +447700900077.')
+      return
+    }
+    if ((isGhanaTrack || isDealer) && form.dealer_phone && !isValidGhanaPhoneNumber(form.dealer_phone)) {
+      setError('Enter a valid Ghana mobile number for the owner or dealership contact.')
+      return
+    }
+    if (isDiaspora && !isValidGhanaPhoneNumber(form.local_caretaker_phone)) {
+      setError('Enter a valid Ghana mobile number for the local caretaker.')
+      return
+    }
     if (!confirmed) { setError('Confirm ownership, registration, insurance and GPS readiness before submitting.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     submissionInProgress.current = true
@@ -798,7 +861,6 @@ function ListVehiclePage() {
     }
   }
 
-  const presets = STANDARD_FLEET_CATALOG.filter((model) => presetCategories().includes(model.category))
   const isGhanaTrack = ownerTrack === 'Private Car Owner (Ghana)' || ownerTrack === 'Private Motorbike Owner (Ghana)'
   const isDiaspora = ownerTrack === 'Diaspora / Overseas Vehicle Owner'
   const isDealer = ownerTrack === 'Commercial Dealership / Lot'
@@ -806,12 +868,17 @@ function ListVehiclePage() {
 
   return (
     <Shell title="Vehicle Intake">
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="overflow-hidden rounded-[2rem] border border-amber-400/30 shadow-2xl shadow-black/40">
           <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
           <div className="bg-[#0B1120] p-6 sm:p-8">
             <p className="text-xs font-black uppercase tracking-[0.22em] text-amber-300">Greater Accra &amp; Diaspora Operations</p>
             <h1 className="mt-3 text-3xl font-black text-white sm:text-4xl">List Asset</h1>
+            {ownerTrack && <nav className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Owner onboarding tracks">
+              {OWNER_TRACKS.map(([track, number, title]) => <button key={track} type="button" onClick={() => chooseTrack(track)} aria-pressed={ownerTrack === track} className={`min-w-0 rounded-xl border px-2 py-3 text-left text-xs font-semibold transition sm:px-3 ${ownerTrack === track ? 'border-amber-400 bg-amber-500/15 text-amber-100' : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-amber-400/50'}`}>
+                <span className="mr-1 font-black text-amber-300">{number}</span><span className="leading-tight">{title}</span>
+              </button>)}
+            </nav>}
             {!ownerTrack ? (
               <div className="mt-7 grid gap-4 md:grid-cols-2">
                 {OWNER_TRACKS.map(([track, number, title, detail]) => (
@@ -885,7 +952,6 @@ function ListVehiclePage() {
                     <Field label="Vehicle Category"><select className={inputClass} value={form.vehicle_category} onChange={update('vehicle_category')}>{presetCategories().map((category) => <option key={category}>{category}</option>)}</select></Field>
                     <Field label="Vehicle Condition"><select className={inputClass} value={form.condition} onChange={update('condition')}><option>Brand New</option><option>Slightly Used</option></select></Field>
                     <Field label="Make, Model & Year"><input className={inputClass} value={form.make_model_year} onChange={update('make_model_year')} required /></Field>
-                    <div className="md:col-span-2"><span className="block text-sm font-semibold text-slateink">One-Click Spec Presets</span><div className="mt-2 flex flex-wrap gap-2">{presets.map((model) => <button key={model.name} type="button" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100" onClick={() => setForm((current) => ({ ...current, make_model_year: model.name + ' 2024', specs_summary: model.specs }))}>{model.name}</button>)}</div></div>
                     <div className="md:col-span-2"><Field label="Specs Summary"><textarea className={`${inputClass} min-h-24 resize-y`} value={form.specs_summary} onChange={update('specs_summary')} /></Field></div>
                     <Field label="Base Deposit (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_deposit} onChange={update('base_deposit')} required /></Field>
                     <Field label="Base Weekly Rate (GHS)"><input className={inputClass} type="number" min="0" step="0.01" value={form.base_weekly_rate} onChange={update('base_weekly_rate')} required /></Field>
@@ -920,99 +986,105 @@ function ListVehiclePage() {
 }
 
 function WelcomeLanding() {
-  const [ownershipPath, setOwnershipPath] = useState('Compact Car')
-  const [milestone, setMilestone] = useState(0)
+  const [liveRates, setLiveRates] = useState({})
+  const [rateError, setRateError] = useState('')
   const milestones = [
-    ['Application & KYC', 'Identity, selfie, license and guarantor verification.'],
-    ['Lot Handover', 'Inspect and take delivery of your matched asset.'],
-    ['Mid-Term Milestone', 'Track remittances and operating compliance.'],
-    ['Full Ownership Transfer', 'Complete the term and become the permanent owner.']
+    ['Application & KYC', 'Identity, license and guarantor verification.'],
+    ['Lot Handover', 'Inspect and take delivery of your matched vehicle.'],
+    ['Mid-Term Review', 'Track remittances and operating compliance.'],
+    ['Ownership Transfer', 'Complete the term and own the asset.']
   ]
-  const pathSpecs = {
-    'Compact Car': ['Petrol-efficient', 'Low maintenance', 'Daily ride-hailing'],
-    'Electric Vehicle (EV)': ['Charging-ready', 'Lower running cost', 'Fast-charge capable'],
-    'Work & Pay Motorbike': ['Fast dispatch', 'Low fuel cost', 'Courier-ready']
-  }
+
+  useEffect(() => {
+    if (!supabase) {
+      setRateError(supabaseSetupMessage)
+      return undefined
+    }
+    let active = true
+    supabase.rpc('get_public_fleet_rates')
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setRateError(`Live fleet rates are unavailable: ${error.message}`)
+          return
+        }
+        const nextRates = {}
+        for (const vehicle of data || []) {
+          const category = vehicle.vehicle_category
+          const rate = Number(vehicle.minimum_weekly_rate)
+          if (!Number.isFinite(rate) || rate <= 0) continue
+          nextRates[category] = nextRates[category] == null ? rate : Math.min(nextRates[category], rate)
+        }
+        setLiveRates(nextRates)
+        setRateError('')
+      })
+      .catch((error) => {
+        if (active) setRateError(`Live fleet rates are unavailable: ${error instanceof Error ? error.message : 'request failed.'}`)
+      })
+    return () => { active = false }
+  }, [])
+
+  const fleetTracks = [
+    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', baseline: 750, Icon: CarFront },
+    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', baseline: 900, Icon: CarFront },
+    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', baseline: 350, Icon: Bike }
+  ]
+
   return (
     <Shell title="Executive Ownership">
-      <main className="welcome-landing relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="welcome-streaks" aria-hidden="true"><span /><span /><span /></div>
-        <section className="welcome-hero relative overflow-hidden rounded-[2rem] border border-amber-400/30 p-6 text-center shadow-2xl shadow-black/40 sm:p-8 lg:p-8">
-          <div className="welcome-orbit mx-auto flex h-32 w-32 items-center justify-center rounded-full ring-1 ring-amber-400/30 shadow-[0_0_32px_rgba(245,158,11,0.18)] sm:h-36 sm:w-36">
-            <IbisLogo className="h-[112px] w-[112px] justify-center sm:h-[120px] sm:w-[120px]" emblemOnly />
+      <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-4 sm:px-6 sm:py-6">
+        <section className="welcome-hero rounded-2xl border border-amber-400/20 p-4 text-center shadow-2xl sm:p-6">
+          <div className="welcome-orbit mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-1 ring-amber-400/40 shadow-[0_0_28px_rgba(245,158,11,0.2)] sm:h-20 sm:w-20">
+            <IbisLogo className="h-14 w-14 justify-center sm:h-[68px] sm:w-[68px]" emblemOnly />
           </div>
-          <p className="mt-4 text-xs font-black uppercase tracking-[0.28em] text-amber-300 sm:text-sm">Your vehicle. Your income. Your ownership journey.</p>
-          <h1 className="mx-auto mt-2 max-w-4xl text-3xl font-black leading-[1.12] text-white sm:text-5xl lg:text-6xl">
-            Drive Toward Ownership.
-            <span className="mt-1 block text-amber-400">Turn Your Daily Hustle Into Permanent Asset Ownership.</span>
+          <h1 className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight text-white sm:text-4xl">
+            Drive to Own or Monetize Your Fleet in Greater Accra
           </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            Build a serious work &amp; pay future with transparent vetting, inspected vehicles, and a clear path from application to handover.
-          </p>
-          <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link className={`${buttonClass} w-full sm:w-auto`} to="/apply">Start Work &amp; Pay Application <ChevronRight size={18} /></Link>
-            <Link className={`${secondaryButtonClass} w-full border-amber-400/40 text-amber-100 sm:w-auto`} to="/driver-portal">Track My Application (Driver Portal)</Link>
-            <Link className={`${secondaryButtonClass} w-full border-amber-400/50 text-amber-100 sm:w-auto`} to="/list-vehicle">List Asset</Link>
+          <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
+          <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-2">
+            <Link className="inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 px-1.5 py-2 text-[9px] font-semibold text-amber-100 hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
+            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-600 px-1.5 py-2 text-[9px] font-semibold text-slate-100 hover:border-amber-400/50 sm:px-3 sm:text-xs" to="/driver-portal">Driver Portal</Link>
           </div>
         </section>
 
-        <section className="mt-6 grid gap-4 rounded-2xl border border-slate-700/80 p-5 sm:p-7 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Explore Your Ownership Path</p>
-            <div className="mt-3 space-y-2">
-              {Object.keys(pathSpecs).map((path) => <button key={path} type="button" onClick={() => setOwnershipPath(path)} className={`w-full rounded-xl border px-3 py-3 text-left text-sm font-bold active:scale-[0.98] ${ownershipPath === path ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-600 bg-slate-900 text-slate-100 hover:border-amber-400/60'}`}>{path}</button>)}
-            </div>
-            <div className="mt-3 space-y-2">{pathSpecs[ownershipPath].map((item) => <p key={item} className="flex items-center gap-2 text-sm text-slate-300"><Check size={15} className="text-amber-400" />{item}</p>)}</div>
+        <section className="rounded-2xl border border-amber-400/20 p-3 sm:p-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Live Fleet Tracks</h2>
+            {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
           </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Ownership Milestone Timeline</p>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {milestones.map(([title, detail], index) => <button key={title} type="button" onClick={() => setMilestone(index)} className={`rounded-xl border p-3 text-left active:scale-[0.98] ${milestone === index ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-slate-900/70'}`}>
-                <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-black ${milestone >= index ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-300'}`}>{index + 1}</span>
-                <h3 className="mt-2 text-sm font-bold text-white">{title}</h3>
-                {milestone === index && <p className="mt-2 text-xs leading-relaxed text-slate-300">{detail}</p>}
-              </button>)}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-6 rounded-2xl border border-slate-700/80 p-5 sm:p-7">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">3-Step Ownership Roadmap</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
-            {[
-              ['1', 'Online Vetting & KYC', 'Identity, license, selfie, and guarantor verification.'],
-              ['2', 'Lot Inspection & Checks', 'Inspect the vehicle and complete police/guarantor checks.'],
-              ['3', 'Remit & Own', 'Follow approved terms, remit consistently, and own the asset.']
-            ].map(([step, title, detail]) => <article key={step} className="rounded-xl border border-slate-700 bg-slate-900/70 p-4">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 font-black text-slate-950">{step}</span>
-              <h2 className="mt-3 text-base font-bold text-white">{title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail}</p>
-            </article>)}
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3 sm:gap-3">
+            {fleetTracks.map(({ key, label, category, baseline, Icon }) => {
+              const rate = liveRates[category]
+              return <article key={key} className="min-w-0 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-2 sm:p-3">
+                <div className="flex items-center gap-1.5 text-amber-300">
+                  <Icon size={16} className="shrink-0 sm:h-[18px] sm:w-[18px]" />
+                  <h3 className="truncate text-[10px] font-bold text-slate-100 sm:text-sm">{label}</h3>
+                </div>
+                <p className="mt-1 whitespace-nowrap text-[10px] font-black tabular-nums text-amber-300 sm:text-base">GHS {money(rate || baseline)}/wk</p>
+                <span className="mt-1 inline-flex rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold text-amber-200 sm:text-[10px]">Rent-to-Own</span>
+              </article>
+            })}
           </div>
         </section>
 
-        <section className="mt-6 rounded-2xl border border-slate-700/80 p-4 sm:p-5">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">What You Need Ready</p>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-semibold text-slate-100 sm:grid-cols-4">
-            {['Physical Ghana Card', 'Valid DVLA License', '2 Credible Guarantors', 'GHS 0 Online Fee'].map((item) => <span key={item} className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-3"><Check size={16} className="shrink-0 text-amber-400" />{item}</span>)}
-          </div>
+        <section className="rounded-2xl border border-amber-400/20 p-3 sm:p-4">
+          <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Ownership Milestone Timeline</h2>
+          <ol className="mt-3 grid grid-cols-4 gap-1 sm:gap-2">
+            {milestones.map(([title], index) => <li key={title} className="relative min-w-0 text-center">
+              <span className="relative z-10 mx-auto flex h-6 w-6 items-center justify-center rounded-full border border-amber-300/70 bg-[#0d111a] text-[10px] font-black tabular-nums text-amber-200 sm:h-8 sm:w-8 sm:text-xs">{index + 1}</span>
+              {index < milestones.length - 1 && <span className="absolute left-1/2 top-3 h-px w-full bg-amber-400/40 sm:top-4" />}
+              <p className="mt-1 text-[8px] font-semibold leading-tight text-slate-200 sm:text-xs">{title}</p>
+            </li>)}
+          </ol>
         </section>
-
-        <a className="mx-auto mt-6 flex max-w-xl flex-col items-center justify-center gap-3 rounded-2xl border border-green-400/40 bg-gradient-to-r from-[#0B2F24] via-[#102A25] to-[#0F172A] p-5 text-center text-white shadow-xl sm:p-6" href={APPLY_SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-green-300/40 bg-green-500/20 text-green-200"><MessageCircle size={24} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-bold uppercase tracking-[0.14em] text-green-300">Ibis Mobility & Fleet Services Weija Operations Desk</span>
-            <span className="mt-1 block text-base font-bold leading-relaxed">Weija Operations Desk • 059 286 7978</span>
-            <span className="mt-1 block text-sm leading-relaxed text-slate-300">Mon–Sat • 8:00 AM – 6:00 PM</span>
-          </span>
-          <ExternalLink size={18} className="shrink-0 text-green-300" />
-        </a>
       </main>
     </Shell>
   )
 }
 
 function ApplyPage() {
+  const { session, signOutEverywhere } = useContext(AppShellContext)
   const APPLY_DRAFT_KEY = 'ibis-mobility-apply-draft-v3'
   const OAUTH_CONTEXT_KEY = 'ibis-mobility-oauth-ctx'
   const safeDraftFormKeys = [
@@ -1128,10 +1200,12 @@ function ApplyPage() {
     ? initialOAuthContext.guidedStep
     : (initialDraft.guidedStep || 1))
   const [form, setForm] = useState({
-    full_name: '', email: '', phone_number: '', ghana_card_number: '', area_of_residence: '', license_class: '',
+    full_name: '', email: '', phone_number: '', ghana_card_number: '', gender: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
     guarantor_1_name: '', guarantor_1_phone: '', guarantor_1_relationship: '', guarantor_1_occupation: '',
+    guarantor_1_ghana_card: '', guarantor_1_residential_area: '',
     guarantor_2_name: '', guarantor_2_phone: '', guarantor_2_relationship: '', guarantor_2_occupation: '',
+    guarantor_2_ghana_card: '', guarantor_2_residential_area: '',
     ...(initialDraft.form && typeof initialDraft.form === 'object' ? initialDraft.form : {})
   })
   const [vehicles, setVehicles] = useState([])
@@ -1295,15 +1369,7 @@ function ApplyPage() {
   const ready = licenseGate === 'Yes' && guarantorGate === 'Yes'
   const cardFormatError = (submitAttempted || form.ghana_card_number.length > 0) && !ghanaCardPattern.test(form.ghana_card_number)
   const portalPin = form.portal_pin
-  const readinessSteps = [
-    Boolean(programDoor),
-    Boolean(selectedVehicleId || selectedCatalogModel),
-    Boolean(ghanaCardPhoto),
-    Boolean(profilePhoto),
-    Boolean(form.full_name.trim() && form.ghana_card_number.trim() && form.phone_number.trim()),
-    Boolean(form.guarantor_1_name.trim() && form.guarantor_1_phone.trim() && form.guarantor_2_name.trim() && form.guarantor_2_phone.trim())
-  ]
-  const readinessPercent = Math.round((readinessSteps.filter(Boolean).length / readinessSteps.length) * 100)
+  const readinessPercent = [33, 67, 100][Math.max(0, Math.min(2, guidedStep - 1))]
 
   useEffect(() => {
     if (!ghanaCardPhoto) { setPhotoPreview(''); return undefined }
@@ -1403,7 +1469,7 @@ function ApplyPage() {
     setForm((current) => ({
       ...current,
       preferred_car: model.name,
-      license_class: model.category === 'Motorbike' ? 'Class A / DVLA Motorbike' : current.license_class
+      license_class: model.category === 'Motorbike' ? 'Class A' : current.license_class
     }))
   }
 
@@ -1416,10 +1482,14 @@ function ApplyPage() {
         guarantor_1_phone: '',
         guarantor_1_relationship: '',
         guarantor_1_occupation: '',
+        guarantor_1_ghana_card: '',
+        guarantor_1_residential_area: '',
         guarantor_2_name: '',
         guarantor_2_phone: '',
         guarantor_2_relationship: '',
-        guarantor_2_occupation: ''
+        guarantor_2_occupation: '',
+        guarantor_2_ghana_card: '',
+        guarantor_2_residential_area: ''
       }))
     }
   }
@@ -1481,6 +1551,30 @@ function ApplyPage() {
       setError('Enter a valid Email Address.')
       return
     }
+    if (form.email?.trim() && isDisposableEmail(form.email)) {
+      setError('Use a personal email address. Disposable and test email domains are not accepted.')
+      return
+    }
+    if (motorbikeSelected ? form.license_class !== 'Class A' : !licenseClasses.includes(form.license_class)) {
+      setGuidedStep(2)
+      setError(motorbikeSelected ? 'Motorbike applications require a DVLA Class A license.' : 'Car and EV applications require a DVLA Class B–F license.')
+      return
+    }
+    if (!form.gender) {
+      setGuidedStep(2)
+      setError('Choose Male or Female for your applicant profile.')
+      return
+    }
+    if (!isValidGhanaPhoneNumber(form.guarantor_1_phone) || !isValidGhanaPhoneNumber(form.guarantor_2_phone)) {
+      setGuidedStep(3)
+      setError('Both guarantors must provide valid Ghana mobile numbers.')
+      return
+    }
+    if (![1, 2].every((number) => ghanaCardPattern.test(form[`guarantor_${number}_ghana_card`] || ''))) {
+      setGuidedStep(3)
+      setError('Enter a valid Ghana Card number for each guarantor.')
+      return
+    }
     if (!/^\d{4}$/.test(form.portal_pin)) {
       setError('Choose a private 4-digit Driver Portal PIN before submitting.')
       return
@@ -1519,6 +1613,7 @@ function ApplyPage() {
       const preferredVehicle = selectedVehicle ? vehicleSummary(selectedVehicle) : ANY_AVAILABLE_VEHICLE
       const driverApplication = {
         ...form,
+        gender: form.gender,
         preferred_car: selectedCatalogModel ? selectedCatalogModel.name : preferredVehicle,
         preferred_vehicle: selectedCatalogModel ? selectedCatalogModel.name : preferredVehicle,
         selected_vehicle_id: selectedVehicle ? String(selectedVehicle.id) : null,
@@ -1594,7 +1689,7 @@ function ApplyPage() {
 
   return (
     <Shell title="Driver Recruitment">
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         {submitted ? (
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl shadow-slate-900/5 sm:p-10">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700"><Check size={30} /></div>
@@ -1620,7 +1715,7 @@ function ApplyPage() {
             </a>
           </section>
         ) : (
-          <form className="apply-page space-y-6" onSubmit={submit}>
+          <form className="apply-page space-y-6" onSubmit={submit} autoComplete="off">
             <section className="step-slide-in rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 sm:p-5">
               {googleConnected ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-emerald-400/25 bg-emerald-500/5 p-3">
@@ -1635,8 +1730,18 @@ function ApplyPage() {
                     <p className="mt-1 text-xs text-emerald-200">Name &amp; email pre-filled — complete your Ghana KYC below</p>
                   </div>
                   <span className="whitespace-nowrap rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-bold text-emerald-200">✓ Google Connected</span>
+                  {session?.user && <button type="button" className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20" onClick={async () => {
+                    try {
+                      await signOutEverywhere()
+                      setGoogleConnected(false)
+                      setGoogleUser(null)
+                      setGoogleAuthUserId('')
+                    } catch (signOutError) {
+                      setError(signOutError instanceof Error ? signOutError.message : 'Sign out failed.')
+                    }
+                  }}>Sign Out</button>}
                   <button type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-emerald-300/50 hover:text-white disabled:opacity-50" onClick={switchGoogleAccount} disabled={googleAuthBusy}>
-                    {googleAuthBusy ? 'Switching…' : 'Switch / Sign Out'}
+                    {googleAuthBusy ? 'Switching…' : 'Switch Account'}
                   </button>
                 </div>
               ) : (
@@ -1645,6 +1750,7 @@ function ApplyPage() {
                 </button>
               )}
             </section>
+            {error && <Notice error>{error}</Notice>}
             {!programDoor ? (
               <section className="apply-door-grid step-slide-in rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 shadow-xl sm:p-8">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Choose Your Program</p>
@@ -1676,7 +1782,7 @@ function ApplyPage() {
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 transition-all duration-500" style={{ width: `${readinessPercent}%` }} /></div>
             </div>
             <nav className="grid grid-cols-3 gap-2" aria-label="Application progress">
-              {[['1', 'Model & Condition', 'apply-step-1'], ['2', 'Identity & KYC', 'apply-step-2'], ['3', 'Eligibility & Guarantors', 'apply-step-3']].map(([step, label, target]) => {
+            {[['1', 'Asset & Track', 'apply-step-1'], ['2', 'Identity & DVLA KYC', 'apply-step-2'], ['3', 'Two Credible Guarantors', 'apply-step-3']].map(([step, label, target]) => {
                 const stepNumber = Number(step)
                 const active = guidedStep === stepNumber
                 return <button key={step} type="button" onClick={() => { setGuidedStep(stepNumber); document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className={`rounded-xl border px-2 py-3 text-center text-xs font-bold leading-relaxed sm:text-sm ${active ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 bg-slate-900/80 text-slate-300'}`}>
@@ -1689,7 +1795,6 @@ function ApplyPage() {
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
                 <h1 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
-                <Link className="mt-3 inline-flex rounded-lg border border-amber-400/40 px-3 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-400/10" to="/list-vehicle">List Asset</Link>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-300">Condition:</span>
@@ -1849,8 +1954,13 @@ function ApplyPage() {
                   <p className="mt-1 text-sm leading-relaxed text-slate-300">Use clear, recent photos and confirm both previews before submitting.</p>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="name" /></Field>
-                  <Field label="Email Address" icon={Mail}><input className={inputClass} type="email" value={form.email} onChange={update('email')} placeholder="name@gmail.com" autoComplete="email" /></Field>
+                  <Field label="Full Name (as on Ghana Card)" icon={UserRound}><input className={inputClass} value={form.full_name} onChange={update('full_name')} required autoComplete="off" /></Field>
+                  <Field label="Gender">
+                    <div className="grid grid-cols-2 gap-2">
+                      {['Male', 'Female'].map((gender) => <button key={gender} type="button" aria-pressed={form.gender === gender} onClick={() => setForm((current) => ({ ...current, gender }))} className={`rounded-lg border px-4 py-3 text-sm font-semibold ${form.gender === gender ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>{gender}</button>)}
+                    </div>
+                  </Field>
+                  <Field label="Email Address" icon={Mail}><input className={inputClass} type="email" value={form.email} onChange={update('email')} placeholder="name@gmail.com" autoComplete="off" required /></Field>
                   <Field label="Ghana Card Number" icon={IdCard}>
                     <input
                       className={`${inputClass} ${cardFormatError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : ''}`}
@@ -1862,24 +1972,25 @@ function ApplyPage() {
                       minLength={15}
                       maxLength={15}
                       required
+                      autoComplete="off"
                       aria-required="true"
                       aria-invalid={cardFormatError}
                       aria-describedby={cardFormatError ? 'ghana-card-format-error' : undefined}
                     />
                     {cardFormatError && <p id="ghana-card-format-error" className="mt-2 text-sm font-semibold text-red-700" role="alert">Invalid Ghana Card format. Must be GHA-XXXXXXXXX-X</p>}
                   </Field>
-                  <Field label="Phone / WhatsApp Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="tel" /></Field>
+                  <Field label="Phone / WhatsApp Number" icon={Phone}><input className={inputClass} type="tel" value={form.phone_number} onChange={update('phone_number')} required autoComplete="off" /></Field>
                   <Field label="Create 4-Digit Portal PIN" icon={LockKeyhole}>
-                    <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Choose a private PIN" autoComplete="new-password" required />
+                    <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Choose a private PIN" autoComplete="off" required />
                     <p className="mt-2 text-xs font-normal leading-relaxed text-slate-500">Choose a PIN you do not use elsewhere. Do not use the last digits of your Ghana Card.</p>
                   </Field>
                   <Field label="Greater Accra Residential Zone" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select Greater Accra zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
-                  <Field label="Bolt / Uber / Yango Rating (e.g., 4.90)" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} required /></Field>
+                  <Field label="Bolt / Uber / Yango Rating" icon={Star}><input className={inputClass} type="number" min="0" max="5" step="0.01" value={form.app_rating} onChange={update('app_rating')} placeholder="e.g. 4.85" required autoComplete="off" /></Field>
                   <Field label="Upload Clear Photo of Ghana Card (Front)" icon={IdCard}>
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 transition hover:border-amber-400">
-                      <input className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} />
+                      <input id="ghana-card-photo" className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white`} type="file" accept="image/*" capture="environment" required onChange={chooseGhanaCardPhoto} autoComplete="off" />
                       <p className="mt-3 text-sm leading-relaxed text-slate-500">A clear, readable photo is required. The image is resized and stored privately.</p>
-                      {photoPreview && <div className="mt-3 flex items-center gap-3"><img className="h-28 w-44 rounded-xl border-2 border-amber-400 object-cover shadow-lg" src={photoPreview} alt="Ghana Card front preview" /><span className="text-sm font-bold text-slate-700">Ghana Card preview — confirm it is readable</span></div>}
+                      {photoPreview && <div className="mt-3 flex flex-wrap items-center gap-3"><img className="h-28 w-44 rounded-xl border-2 border-amber-400 object-cover shadow-lg" src={photoPreview} alt="Ghana Card front preview" /><span className="text-sm font-bold text-slate-200">Ghana Card preview — confirm it is readable</span><button type="button" className={secondaryButtonClass} onClick={() => document.getElementById('ghana-card-photo')?.click()}>Change Photo</button></div>}
                     </div>
                     {photoError && <p className="mt-2 text-sm font-semibold text-red-700" role="alert">{photoError}</p>}
                   </Field>
@@ -1893,8 +2004,9 @@ function ApplyPage() {
                   <Field label={motorbikeSelected ? 'DVLA Motorbike License' : 'DVLA License Class'} icon={BadgeCheck}>
                     <select className={inputClass} value={form.license_class} onChange={update('license_class')} required>
                       <option value="">Select class</option>
-                      {(motorbikeSelected ? ['Class A (Motorbike Rider’s License)', 'Learner / Pending'] : licenseClasses).map((item) => <option key={item}>{item}</option>)}
+                      {(motorbikeSelected ? ['Class A'] : licenseClasses).map((item) => <option key={item}>{item}</option>)}
                     </select>
+                    <p className="mt-1 text-xs font-semibold text-amber-300">{motorbikeSelected ? 'Motorbike track requires Class A' : 'Car / EV track requires Class B–F'}</p>
                   </Field>
                   <Field label="Years of Accra Commercial Driving Experience" icon={Clock3}><input className={inputClass} type="number" min="0" step="1" value={form.years_experience} onChange={update('years_experience')} required /></Field>
                   <Field label="Commitment Deposit Readiness" icon={ShieldCheck}><select className={inputClass} value={form.deposit_ready} onChange={update('deposit_ready')} required><option value="">Select readiness</option>{['Ready Now', 'Ready Within 2 Weeks', 'Not Ready'].map((item) => <option key={item}>{item}</option>)}</select></Field>
@@ -1971,12 +2083,18 @@ function ApplyPage() {
                       {[1, 2].map((number) => (
                         <div key={number} className="rounded-xl border border-slate-700 bg-[#080E1E] p-3 sm:p-4">
                           <h4 className="mb-3 text-sm font-bold text-amber-300">Guarantor {number}</h4>
-                          <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="grid gap-3">
                             <Field label="Full Name">
                               <input className={inputClass} value={form[`guarantor_${number}_name`]} onChange={update(`guarantor_${number}_name`)} required autoComplete="off" />
                             </Field>
                             <Field label="Phone Number">
                               <input className={inputClass} type="tel" value={form[`guarantor_${number}_phone`]} onChange={update(`guarantor_${number}_phone`)} required autoComplete="off" />
+                            </Field>
+                            <Field label="Ghana Card Number">
+                              <input className={inputClass} value={form[`guarantor_${number}_ghana_card`]} onChange={update(`guarantor_${number}_ghana_card`)} placeholder="GHA-000000000-0" pattern="GHA-[0-9]{9}-[0-9]" required autoComplete="off" />
+                            </Field>
+                            <Field label="Residential Area / GhanaPostGPS">
+                              <input className={inputClass} value={form[`guarantor_${number}_residential_area`]} onChange={update(`guarantor_${number}_residential_area`)} required autoComplete="off" />
                             </Field>
                             <Field label="Relationship">
                               <input className={inputClass} value={form[`guarantor_${number}_relationship`]} onChange={update(`guarantor_${number}_relationship`)} required placeholder="e.g. Relative, colleague" />
@@ -2032,6 +2150,7 @@ function ApplyPage() {
 }
 
 function DriverPortalPage() {
+  const { setPortalDriver } = useContext(AppShellContext)
   const [phone, setPhone] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [pin, setPin] = useState('')
@@ -2041,6 +2160,7 @@ function DriverPortalPage() {
   const [googleAuthBusy, setGoogleAuthBusy] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [gps, setGps] = useState(null)
+  const [gpsRefreshKey, setGpsRefreshKey] = useState(0)
   const [gpsError, setGpsError] = useState('')
   const [cameras, setCameras] = useState(TRAFFITECH_CAMERA_FALLBACKS)
   const [radarMessage, setRadarMessage] = useState('')
@@ -2077,6 +2197,7 @@ function DriverPortalPage() {
       if (!active) return
       if (!session?.user) {
         setProfile(null)
+        setPortalDriver(null)
         setPhone('')
         setIdentifier('')
         setPin('')
@@ -2087,7 +2208,12 @@ function DriverPortalPage() {
         if (authProfileError) throw authProfileError
         if (!data) throw new Error('No driver profile is linked to this Google account.')
         if (!active) return
-        setProfile(data)
+        const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences')
+        if (avatarError) throw avatarError
+        if (!active) return
+        const nextProfile = { ...data, ...avatarPreferences }
+        setProfile(nextProfile)
+        setPortalDriver(nextProfile)
         setPhone(data.phone || '')
         setIdentifier(data.email || data.phone || '')
         setAvatarFailed(false)
@@ -2109,7 +2235,21 @@ function DriverPortalPage() {
       active = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [setPortalDriver])
+
+  useEffect(() => {
+    const handleGlobalSignOut = () => {
+      setProfile(null)
+      setPortalDriver(null)
+      setPin('')
+      setGps(null)
+      setSosResult(null)
+      setSosConfirmation(false)
+      alertedCameraIds.current.clear()
+    }
+    window.addEventListener('ibis-global-signout', handleGlobalSignOut)
+    return () => window.removeEventListener('ibis-global-signout', handleGlobalSignOut)
+  }, [setPortalDriver])
 
   async function continueWithGoogle() {
     if (!supabase) { setError(supabaseSetupMessage); return }
@@ -2191,7 +2331,7 @@ function DriverPortalPage() {
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
     )
     return () => navigator.geolocation.clearWatch(watchId)
-  }, [profile?.id])
+  }, [profile?.id, gpsRefreshKey])
 
   useEffect(() => {
     if (!gps) return
@@ -2363,8 +2503,16 @@ function DriverPortalPage() {
       }
       if (!data) { setError('We could not find a driver profile for that phone number and PIN. Check your details and try again.'); return }
       setPhone(data.phone || '')
+      setIdentifier(identifier.trim())
       setAvatarFailed(false)
-      setProfile(data)
+      const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
+        p_identifier: identifier.trim(),
+        p_pin: pin
+      })
+      if (avatarError) throw avatarError
+      const nextProfile = { ...data, ...avatarPreferences }
+      setProfile(nextProfile)
+      setPortalDriver(nextProfile)
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'The Driver Portal could not be opened.')
     } finally {
@@ -2399,7 +2547,9 @@ function DriverPortalPage() {
       if (updateError) { setError(`The photo uploaded, but could not be linked to your profile: ${updateError.message}`); return }
       if (!updateData) { setError('The photo uploaded, but the profile update was not authorized. Sign in again and retry.'); return }
       setAvatarFailed(false)
-      setProfile((current) => ({ ...current, profile_photo_url: photoUrl }))
+      const nextProfile = { ...profile, profile_photo_url: photoUrl }
+      setProfile(nextProfile)
+      setPortalDriver(nextProfile)
     } catch (photoError) {
       setError(photoError instanceof Error ? photoError.message : 'The profile photo could not be saved.')
     } finally {
@@ -2423,7 +2573,16 @@ function DriverPortalPage() {
       if (refreshError) { setError('Your profile could not be refreshed. Please log in again.'); return }
       if (data?.auth_error) { setError(data.auth_error); return }
       if (!data) { setError('Your profile could not be refreshed. Please log in again.'); return }
-      setProfile(data)
+      const avatarResult = authSession.session?.user
+        ? await supabase.rpc('get_driver_portal_avatar_preferences')
+        : await supabase.rpc('get_driver_portal_avatar_preferences', {
+            p_identifier: identifier || phone,
+            p_pin: pin
+          })
+      if (avatarResult.error) throw avatarResult.error
+      const nextProfile = { ...data, ...avatarResult.data }
+      setProfile(nextProfile)
+      setPortalDriver(nextProfile)
       setAvatarFailed(false)
     } catch (refreshError) {
       setError(refreshError instanceof Error ? refreshError.message : 'Your profile could not be refreshed.')
@@ -2432,26 +2591,25 @@ function DriverPortalPage() {
     }
   }
 
-  async function logOut() {
+  async function saveAvatarSelection(avatarKey) {
+    if (!supabase || !profile) { setError('Log in before selecting an avatar.'); return }
     setBusy(true)
     setError('')
     try {
-      if (supabase) {
-        const { data, error: sessionError } = await supabase.auth.getSession()
-        if (sessionError) throw sessionError
-        if (data.session) {
-          const { error: signOutError } = await supabase.auth.signOut()
-          if (signOutError) throw signOutError
-        }
-      }
-      setProfile(null)
-      setPin('')
-      setGps(null)
-      setSosResult(null)
-      setSosConfirmation(false)
-      alertedCameraIds.current.clear()
-    } catch (signOutError) {
-      setError(signOutError instanceof Error ? signOutError.message : 'You could not be signed out. Please try again.')
+      const { error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw sessionError
+      const { data, error: avatarError } = await supabase.rpc('set_driver_portal_avatar', {
+        p_identifier: identifier || phone,
+        p_pin: pin,
+        p_avatar_key: avatarKey
+      })
+      if (avatarError) throw avatarError
+      const nextProfile = { ...profile, ...data }
+      setProfile(nextProfile)
+      setPortalDriver(nextProfile)
+      setAvatarFailed(false)
+    } catch (avatarError) {
+      setError(avatarError instanceof Error ? avatarError.message : 'The selected avatar could not be saved.')
     } finally {
       setBusy(false)
     }
@@ -2459,8 +2617,8 @@ function DriverPortalPage() {
 
   if (!profile) {
     return <Shell title="Driver Portal">
-      <main className="mx-auto max-w-md px-4 py-10 sm:py-16">
-        <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 shadow-2xl shadow-slate-950/30">
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
+        <section className="mx-auto max-w-md overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 shadow-2xl shadow-slate-950/30">
           <div className="h-1 bg-gradient-to-r from-amber-700 via-amber-400 to-yellow-200" />
           <div className="p-6 sm:p-8">
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/10 text-amber-300"><LockKeyhole /></div>
@@ -2477,7 +2635,7 @@ function DriverPortalPage() {
                 <span className="h-px flex-1 bg-slate-700" />
               </div>
               <Field label="Email Address or Phone Number" icon={Phone}><input className={inputClass} type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="name@gmail.com or 059 286 7978" required /></Field>
-              <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>
+              <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /><a className="mt-2 inline-flex text-xs font-semibold text-amber-300 hover:underline" href="https://wa.me/233592867978?text=Hello%20Weija%20Operations%20Desk%2C%20I%20need%20help%20resetting%20my%20Driver%20Portal%20PIN." target="_blank" rel="noreferrer">Forgot PIN? Contact Weija Desk</a></Field>
               <p className="text-xs leading-relaxed text-slate-400">Use the private 4-digit PIN you created during your application. For an account created before PIN setup was required, contact Operations to reset it.</p>
               {error && <Notice error>{error}</Notice>}
               <button className={`${buttonClass} w-full`} type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open My Driver Portal'}<ChevronRight size={18} /></button>
@@ -2512,6 +2670,10 @@ function DriverPortalPage() {
     })).sort((first, second) => first.distanceMeters - second.distanceMeters)
     : []
   const nearestCamera = cameraDistances.find((camera) => camera.distanceMeters <= 400)
+  const nearestCheckpoint = cameraDistances[0]
+  const nearestBearing = nearestCheckpoint && gps
+    ? initialBearingDegrees(gps.latitude, gps.longitude, Number(nearestCheckpoint.latitude), Number(nearestCheckpoint.longitude))
+    : null
   const currentSpeedLimit = speedZone === 'town' ? 50 : 90
   const canPinCamera = ['Verified', 'Placed'].includes(profile.vetting_status)
     && gps
@@ -2527,26 +2689,33 @@ function DriverPortalPage() {
     : ''
 
   return <Shell title="Driver Portal">
-    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-12">
+      <div className="space-y-5 lg:col-span-4">
       <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <div className="flex shrink-0 flex-col items-center gap-3 sm:items-start">
-            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-[3px] border-amber-400 bg-slate-800 text-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.2)]">
-              {profile.profile_photo_url && !avatarFailed
-                ? <img className="h-full w-full object-cover" src={profile.profile_photo_url} alt={`${profile.full_name} profile`} onError={() => setAvatarFailed(true)} />
-                : <UserRound size={48} aria-hidden="true" />}
+        <div className="flex flex-col items-center gap-5 text-center">
+          <div className="flex shrink-0 flex-col items-center gap-3">
+            <div className="portal-avatar-bezel relative flex h-48 w-48 items-center justify-center rounded-full p-2">
+              <div className="relative h-full w-full overflow-hidden rounded-full border border-amber-200/70 bg-slate-900">
+                {profile.profile_photo_url && !avatarFailed
+                  ? <img className="h-full w-full object-cover" src={profile.profile_photo_url} alt={`${profile.full_name} profile`} onError={() => setAvatarFailed(true)} />
+                  : profile.portal_avatar_key
+                    ? <img className="h-full w-full object-cover" src={`/avatars/${profile.portal_avatar_key}.svg`} alt={`${profile.gender} driver avatar`} />
+                    : <UserRound className="absolute inset-0 m-auto text-amber-300" size={62} aria-hidden="true" />}
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-200/70 bg-[#0d111a]/90 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-amber-200">BEST MATCH</span>
+              </div>
             </div>
             <label className={`${secondaryButtonClass} cursor-pointer px-3 py-2`}>
-              <Camera size={16} /><span>{busy ? 'Saving…' : 'Upload / Change Photo'}</span>
+              <Camera size={16} /><span>{busy ? 'Saving…' : 'Upload Custom Photo'}</span>
               <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy} onChange={uploadProfilePhoto} />
             </label>
           </div>
-          <div className="min-w-0 flex-1 text-center sm:text-left">
+          <div className="min-w-0 w-full">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Profile</p>
             <h1 className="mt-1 break-words text-2xl font-bold sm:text-3xl">{profile.full_name}</h1>
             <p className="mt-1 text-sm text-slate-300">{profile.area || 'Area not provided'} · {profile.phone}</p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               <span className="rounded-full border border-slate-600 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-slate-200">Ghana Card: {maskedCard}</span>
+              {profile.gender && <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200">{profile.gender}</span>}
               <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200"><Star size={13} />Bolt / Uber rating: {profile.bolt_uber_rating ?? '—'}</span>
             </div>
             <div className="mt-4">
@@ -2554,11 +2723,23 @@ function DriverPortalPage() {
                 ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />Ibis Mobility & Fleet Services VERIFIED DRIVER</span>
                 : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-slate-400/60 bg-slate-800 text-slate-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
             </div>
+            {profile.gender && <div className="mt-5">
+              <p className="text-left text-xs font-bold uppercase tracking-[0.14em] text-slate-400">{profile.gender} Portraits</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {[1, 2, 3].map((number) => {
+                  const key = `${profile.gender.toLowerCase()}-${number}`
+                  return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} onClick={() => saveAvatarSelection(key)} disabled={busy} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
+                    <img className="aspect-square w-full object-cover" src={`/avatars/${key}.svg`} alt="" />
+                  </button>
+                })}
+              </div>
+            </div>}
           </div>
-          <button type="button" className={`${secondaryButtonClass} shrink-0 self-center sm:self-start`} onClick={logOut}><LogOut size={16} />Log Out</button>
         </div>
       </section>
+      </div>
 
+      <div className="space-y-5 lg:col-span-8">
       {error && <Notice error>{error}</Notice>}
 
       {!pin && (
@@ -2593,36 +2774,26 @@ function DriverPortalPage() {
             {soundEnabled ? 'Proximity Chime Enabled' : 'Enable Proximity Chime'}
           </button>
         </div>
-
-        {gps && (
-          <div className="mt-5 overflow-hidden rounded-xl border border-cyan-400/30 bg-[#080E1E]">
-            <iframe
-              title="Live TraffiTech-GH Google Maps position"
-              className="h-64 w-full border-0"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              src={`https://maps.google.com/maps?q=${gps.latitude},${gps.longitude}&z=15&output=embed`}
-            />
+        <div className="mt-5 grid items-center gap-5 lg:grid-cols-[minmax(0,1fr)_250px]">
+          <div className="min-w-0">
+            <p className="mb-3 text-center text-xs font-black uppercase tracking-[0.18em] text-cyan-200">Live 400m Perimeter Radar</p>
+            <PerimeterRadar checkpoint={nearestCheckpoint} bearing={nearestBearing} />
           </div>
-        )}
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-700 bg-[#080E1E] p-4">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Live Speedometer</p>
-            <p className="mt-1 text-4xl font-black tabular-nums text-white">{gps?.speedKmh == null ? '—' : gps.speedKmh}<span className="ml-2 text-base font-semibold text-slate-400">km/h</span></p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {[
-                { id: 'town', label: 'Town · 50 km/h' },
-                { id: 'highway', label: 'Highway · 90 km/h' }
-              ].map((zone) => <button key={zone.id} type="button" aria-pressed={speedZone === zone.id} onClick={() => setSpeedZone(zone.id)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/25 ${speedZone === zone.id ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{zone.label}</button>)}
+          <aside className="grid gap-2 rounded-xl border border-cyan-300/20 bg-[#080E1E] p-4" aria-label="Live telemetry readout">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-200">Live Telemetry</p>
+            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">GPS Status / Zone</p><p className="mt-1 text-sm font-semibold text-white">{gps ? `${gps.accuracy <= 120 ? 'Locked' : 'Weak Fix'} · ${nearestCheckpoint?.corridor || profile.area || 'Greater Accra'}` : 'Waiting for GPS'}</p></div>
+            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Nearest Checkpoint</p><p className="mt-1 text-sm font-semibold text-white">{nearestCheckpoint ? `${nearestCheckpoint.location_name} · ${Math.round(nearestCheckpoint.distanceMeters)}m` : 'No accurate fix'}</p></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Speed</p><p className="mt-1 text-lg font-black tabular-nums text-white">{gps?.speedKmh == null ? '—' : gps.speedKmh}<span className="ml-1 text-xs font-semibold text-slate-400">km/h</span></p></div>
+              <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Bearing</p><p className="mt-1 text-lg font-black tabular-nums text-white">{nearestBearing == null ? '—' : Math.round(nearestBearing)}°</p></div>
             </div>
-            <p className="mt-2 text-xs text-slate-400">Selected advisory limit: {currentSpeedLimit} km/h · {gps?.accuracy != null ? `GPS accuracy ±${Math.round(gps.accuracy)}m` : 'Waiting for GPS fix'}</p>
-            {gps && (!Number.isFinite(gps.accuracy) || gps.accuracy > 120) && <p role="status" className="mt-2 text-xs font-semibold text-amber-300">GPS accuracy is too low for reliable proximity distances. Move to an open area for a clearer fix.</p>}
-          </div>
-          <div className="flex flex-col justify-center rounded-xl border border-slate-700 bg-[#080E1E] p-4">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Camera Network</p>
-            <p className="mt-2 text-2xl font-bold text-white">{cameras.length}<span className="ml-2 text-sm font-medium text-slate-400">known checkpoints</span></p>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">{gps ? `Your GPS position is live at ${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}.` : 'Allow location access to activate the live radar.'}</p>
-          </div>
+            <button type="button" className="mt-1 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20" onClick={() => { setGps(null); setGpsRefreshKey((current) => current + 1) }}>Enable / Re-Lock GPS</button>
+            <button type="button" className="rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10" onClick={enableProximitySound}>{soundEnabled ? 'Sonar: On' : 'Sonar: Off'}</button>
+          </aside>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {[{ id: 'town', label: 'Town · 50 km/h' }, { id: 'highway', label: 'Highway · 90 km/h' }].map((zone) => <button key={zone.id} type="button" aria-pressed={speedZone === zone.id} onClick={() => setSpeedZone(zone.id)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/25 ${speedZone === zone.id ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{zone.label}</button>)}
+          <span className="text-xs text-slate-400">Advisory limit {currentSpeedLimit} km/h · {gps?.accuracy != null ? `GPS ±${Math.round(gps.accuracy)}m` : 'Awaiting GPS fix'}</span>
         </div>
 
         <div className="mt-4 rounded-xl border border-cyan-400/20 bg-slate-900/70 p-4">
@@ -2715,11 +2886,10 @@ function DriverPortalPage() {
         <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
         <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{profile.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{profile.vehicle_condition || 'Slightly Used'}</span>{profile.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {profile.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
         {profile.vehicle_terms ? (
-          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
-            <div><p className="text-xs text-slate-500">All-In Weekly</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.weekly_rate)}</p></div>
-            <div><p className="text-xs text-slate-500">All-In Monthly</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.monthly_rate)}</p></div>
-            <div><p className="text-xs text-slate-500">Contract</p><p className="mt-1 font-bold text-navy">{profile.vehicle_terms.contract_duration_months} Months</p></div>
-            {profile.vehicle_terms.initial_deposit != null && <div><p className="text-xs text-slate-500">Initial Deposit</p><p className="mt-1 font-bold text-navy">GHS {money(profile.vehicle_terms.initial_deposit)}</p></div>}
+          <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
+            <div><p className="text-xs text-slate-500">Deposit GHS</p><p className="mt-1 font-bold tabular-nums text-navy">{profile.vehicle_terms.initial_deposit == null ? 'Not set' : money(profile.vehicle_terms.initial_deposit)}</p></div>
+            <div><p className="text-xs text-slate-500">Weekly Rate GHS</p><p className="mt-1 font-bold tabular-nums text-navy">{money(profile.vehicle_terms.weekly_rate)}</p></div>
+            <div><p className="text-xs text-slate-500">Duration Months</p><p className="mt-1 font-bold tabular-nums text-navy">{profile.vehicle_terms.contract_duration_months}</p></div>
           </div>
         ) : <p className="mt-2 text-sm text-slate-500">If a vehicle was linked to your application, its current public rates will appear here.</p>}
       </section>
@@ -2728,6 +2898,7 @@ function DriverPortalPage() {
         <div><h2 className="font-bold text-white">Need help with your application?</h2><p className="mt-1 text-sm text-slate-400">Message the Ibis Mobility & Fleet Services support desk directly.</p></div>
         <a className="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-green-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/40" href={whatsappUrl} target="_blank" rel="noreferrer">Message Ibis Mobility & Fleet Services Desk on WhatsApp (059 286 7978)</a>
       </section>
+      </div>
     </main>
   </Shell>
 }
@@ -2876,6 +3047,7 @@ function AdminPage() {
   const navigate = useNavigate()
   const [session, setSession] = useState(null)
   const isOperationsAdmin = session?.user?.app_metadata?.role === 'operations_admin'
+    && session?.user?.email?.toLowerCase() === 'steinmetzdust@gmail.com'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(supabaseSetupMessage)
@@ -2883,7 +3055,7 @@ function AdminPage() {
   const [tab, setTab] = useState(tabs[0])
   const [drivers, setDrivers] = useState([])
   const [vehicles, setVehicles] = useState([])
-  const [metrics, setMetrics] = useState({ leads: 0, verified: 0, placed: 0, available: 0 })
+  const [metrics, setMetrics] = useState({ totalDrivers: 0, activeDrivers: 0, pendingKyc: 0, fleetInventory: 0, weeklyRemittance: 0 })
   const [sosAlerts, setSosAlerts] = useState([])
   const [sosFeedError, setSosFeedError] = useState('')
   const [resolvingSosId, setResolvingSosId] = useState('')
@@ -2913,16 +3085,17 @@ function AdminPage() {
     async function load() {
       setError('')
       try {
-        const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount] = await Promise.all([
-          supabase.from('drivers').select('id, full_name, phone_number, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, vehicle_category, vehicle_condition, ev_charging_ready, created_at').order('created_at', { ascending: false }),
+        const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount, pendingKycCount] = await Promise.all([
+          supabase.from('drivers').select('id, full_name, phone_number, email, gender, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_1_ghana_card, guarantor_1_residential_area, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, guarantor_2_ghana_card, guarantor_2_residential_area, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, vehicle_category, vehicle_condition, ev_charging_ready, created_at').order('created_at', { ascending: false }),
           supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
           supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
-          supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available').eq('approval_status', 'approved')
+          supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available').eq('approval_status', 'approved'),
+          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Pending')
         ])
         if (!active) return
-        const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error
+        const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error || pendingKycCount.error
         if (firstError) { setError(firstError.message); return }
         setDrivers(Array.isArray(driverResult.data) ? driverResult.data.map((driver) => ({
           ...driver,
@@ -2940,7 +3113,18 @@ function AdminPage() {
           car_model: vehicle?.car_model || 'Fleet Vehicle',
           transmission: vehicle?.transmission || 'Automatic'
         })) : [])
-        setMetrics({ leads: leadsCount.count || 0, verified: verifiedCount.count || 0, placed: placedCount.count || 0, available: availableCount.count || 0 })
+        const loadedDrivers = Array.isArray(driverResult.data) ? driverResult.data : []
+        const loadedVehicles = Array.isArray(vehicleResult.data) ? vehicleResult.data : []
+        const placedDrivers = loadedDrivers.filter((driver) => driver.vetting_status === 'Placed' && driver.selected_vehicle_id)
+        const weeklyRatesByVehicle = new Map(loadedVehicles.map((vehicle) => [String(vehicle.id), Number(vehicle.driver_all_in_weekly) || 0]))
+        const weeklyRemittance = placedDrivers.reduce((total, driver) => total + (weeklyRatesByVehicle.get(String(driver.selected_vehicle_id)) || 0), 0)
+        setMetrics({
+          totalDrivers: leadsCount.count || 0,
+          activeDrivers: (verifiedCount.count || 0) + (placedCount.count || 0),
+          pendingKyc: pendingKycCount.count || 0,
+          fleetInventory: loadedVehicles.length,
+          weeklyRemittance
+        })
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : 'Operations data could not be loaded.')
       }
@@ -3026,12 +3210,42 @@ function AdminPage() {
     }
   }
 
-  if (!session) return <Shell title="Greater Accra & Diaspora Operations"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-800"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Greater Accra &amp; Diaspora Operations</h2><p className="mt-2 text-sm text-slate-600">Sign in with your operations account.</p><form className="mt-6 space-y-4" onSubmit={signIn}><Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field><Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button></form></div></section></main></Shell>
-  if (session && !isOperationsAdmin) return <Shell title="Operations access required"><main className="mx-auto max-w-xl px-4 py-12"><section className="rounded-2xl border border-amber-300/50 bg-white p-6 shadow-xl"><h1 className="text-xl font-bold text-navy">Operations access required</h1><p className="mt-2 text-sm leading-relaxed text-slate-600">This account is signed in but does not have the Operations Admin role. Sign out and use an authorized account.</p>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} mt-5`} type="button" onClick={signOut}>Sign Out</button></section></main></Shell>
+  if (!session) return (
+    <Shell title="Greater Accra & Diaspora Operations">
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <section className="mx-auto max-w-md overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 shadow-2xl shadow-black/30">
+          <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+          <div className="p-6 sm:p-8">
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/10 text-amber-300"><LockKeyhole /></div>
+            <h2 className="text-2xl font-bold text-white">Greater Accra &amp; Diaspora Operations</h2>
+            <p className="mt-2 text-sm text-slate-300">Sign in with your operations account.</p>
+            <form className="mt-6 space-y-4" onSubmit={signIn}>
+              <Field label="Email" icon={Mail}><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field>
+              <Field label="Password" icon={LockKeyhole}><input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
+              {error && <Notice error>{error}</Notice>}
+              <button className={`${buttonClass} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign In'}</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </Shell>
+  )
+  if (session && !isOperationsAdmin) return (
+    <Shell title="Operations access required">
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <section className="mx-auto max-w-xl rounded-2xl border border-amber-300/30 bg-[#0d111a]/90 p-6 shadow-xl">
+          <h1 className="text-xl font-bold text-white">Operations access required</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">This account is signed in but does not have the Operations Admin role. Sign out and use an authorized account.</p>
+          {error && <Notice error>{error}</Notice>}
+          <button className={`${buttonClass} mt-5`} type="button" onClick={signOut}>Sign Out</button>
+        </section>
+      </main>
+    </Shell>
+  )
 
   return (
     <Shell title="Operations">
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-28 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap justify-end gap-2">
           <a className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" href="/driver-portal" target="_blank" rel="noreferrer">Driver Portal <ExternalLink size={14} aria-hidden="true" /></a>
           <button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button>
@@ -3070,7 +3284,7 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
-        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Total Leads', metrics.leads], ['Verified Ready', metrics.verified], ['Placed Fleet', metrics.placed], ['Available Lot Cars', metrics.available]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-3.5 shadow-lg shadow-slate-900/5 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">{label}</p><p className="mt-2 text-2xl font-bold text-navy sm:text-3xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-900 to-amber-500" /></div>)}</div>
+        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Active / Total Drivers', `${metrics.activeDrivers} / ${metrics.totalDrivers}`], ['Fleet Inventory', metrics.fleetInventory], ['Pending KYC', metrics.pendingKyc], ['Weekly Remittance GHS', `GHS ${money(metrics.weeklyRemittance)}`]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-3.5 shadow-lg shadow-black/30 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-xs">{label}</p><p className="mt-2 text-xl font-bold tabular-nums text-amber-200 sm:text-2xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-700 to-amber-400" /></div>)}</div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
           <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
@@ -3101,6 +3315,27 @@ function AdminPage() {
       </main>
     </Shell>
   )
+}
+
+function PerimeterRadar({ checkpoint, bearing }) {
+  const radius = checkpoint ? Math.min(43, Math.max(12, checkpoint.distanceMeters / 400 * 43)) : 0
+  const radians = (bearing || 0) * Math.PI / 180
+  const contactStyle = checkpoint && bearing != null
+    ? { left: `${50 + Math.sin(radians) * radius}%`, top: `${50 - Math.cos(radians) * radius}%` }
+    : undefined
+
+  return <div className="radar-scope mx-auto aspect-square w-full max-w-[390px]" role="img" aria-label="Live 400 meter GPS perimeter radar">
+    <span className="radar-compass radar-north">N</span><span className="radar-compass radar-east">E</span>
+    <span className="radar-compass radar-south">S</span><span className="radar-compass radar-west">W</span>
+    <span className="radar-range radar-range-400">400m</span>
+    <span className="radar-range radar-range-250">250m</span>
+    <span className="radar-range radar-range-100">100m</span>
+    <span className="radar-ring radar-ring-400" /><span className="radar-ring radar-ring-250" />
+    <span className="radar-ring radar-ring-100" /><span className="radar-crosshair radar-crosshair-x" />
+    <span className="radar-crosshair radar-crosshair-y" /><span className="radar-sweep" />
+    <span className="radar-origin" />
+    {contactStyle && <span className="radar-contact" style={contactStyle} />}
+  </div>
 }
 
 function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
@@ -3201,11 +3436,12 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   function exportDrivers() {
     try {
       const rows = [
-        ['Application ID', 'Full Name', 'Phone Number', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Vehicle Category', 'Vehicle Condition', 'EV Charging Ready', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'CID Officer Name', 'CID Badge Number', 'CID Station', 'CID Officer Phone', 'CID Reference Number', 'CID Verification Status', 'CID Verification Fee (GHS)', 'CID Fee Paid', 'CID Remarks', 'Created At'],
+        ['Application ID', 'Full Name', 'Phone Number', 'Gender', 'Ghana Card Number', 'Area', 'License Class', 'Rating', 'Years Experience', 'Remittance Schedule', 'Deposit Readiness', 'Preferred Vehicle', 'Vehicle Category', 'Vehicle Condition', 'EV Charging Ready', 'Assigned Vehicle ID', 'Status', 'Admin Notes', 'Guarantor 1 Name', 'Guarantor 1 Phone', 'Guarantor 1 Ghana Card', 'Guarantor 1 Residential Area', 'Guarantor 1 Relationship', 'Guarantor 1 Occupation', 'Guarantor 2 Name', 'Guarantor 2 Phone', 'Guarantor 2 Ghana Card', 'Guarantor 2 Residential Area', 'Guarantor 2 Relationship', 'Guarantor 2 Occupation', 'CID Officer Name', 'CID Badge Number', 'CID Station', 'CID Officer Phone', 'CID Reference Number', 'CID Verification Status', 'CID Verification Fee (GHS)', 'CID Fee Paid', 'CID Remarks', 'Created At'],
         ...listed.map((driver) => [
           driver.id,
           driver.full_name,
           driver.phone_number,
+          driver.gender,
           driver.ghana_card_number,
           driver.area_of_residence,
           driver.license_class,
@@ -3222,10 +3458,14 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           driver.admin_notes,
           driver.guarantor_1_name,
           driver.guarantor_1_phone,
+          driver.guarantor_1_ghana_card,
+          driver.guarantor_1_residential_area,
           driver.guarantor_1_relationship,
           driver.guarantor_1_occupation,
           driver.guarantor_2_name,
           driver.guarantor_2_phone,
+          driver.guarantor_2_ghana_card,
+          driver.guarantor_2_residential_area,
           driver.guarantor_2_relationship,
           driver.guarantor_2_occupation,
           driver.cid_officer_name,
@@ -3395,18 +3635,19 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       onDelete={deleteSelected}
       busy={Boolean(working)}
     />
-    {listed.length === 0 ? <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No drivers found for this filter and search.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-5">
+    {listed.length === 0 ? <p className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-6 text-center text-sm text-slate-300">No drivers found for this filter and search.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/20 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
             <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
           </label>
           <div className="min-w-0">
-          <h3 className="break-words text-lg font-bold text-navy">{driver.full_name}</h3>
-          <p className="mt-1 text-sm font-semibold text-slate-700">Ghana Card: {driver.ghana_card_number || '—'}</p>
+          <h3 className="break-words text-lg font-bold text-white">{driver.full_name}</h3>
+          <p className="mt-1 text-sm font-semibold text-slate-200">Ghana Card: {driver.ghana_card_number || '—'}</p>
+          {driver.gender && <span className="mt-2 inline-flex rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">{driver.gender}</span>}
           {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
           <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{driver.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{driver.vehicle_condition || 'Slightly Used'}</span>{driver.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {driver.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{driver.vetting_status}</span></div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200">{driver.vetting_status}</span></div>
           <div className="mt-2"><DriverPortalActions driver={driver} /></div>
           </div>
         </div>
@@ -3417,11 +3658,11 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
           onPreview={() => setPreviewDriver(driver)}
         />
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 break-words font-semibold text-slate-800">{value}</dd></div>)}</dl>
+      <dl className="mt-4 grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-1 break-words font-semibold text-slate-100">{value}</dd></div>)}</dl>
       <section className="mt-4 rounded-xl border border-amber-500/30 bg-slate-900/80 p-4">
         <div className="mb-3">
-          <h4 className="font-bold text-navy">Guarantor Verification</h4>
-          <p className="mt-1 text-xs text-slate-500">Private contact details — visible to Operations only.</p>
+          <h4 className="font-bold text-amber-100">Guarantor Verification</h4>
+          <p className="mt-1 text-xs text-slate-400">Private contact details — visible to Operations only.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {[1, 2].map((number) => {
@@ -3430,10 +3671,14 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
             const normalizedPhone = normalizeGhanaPhoneNumber(phone)
             const relationship = driver[`guarantor_${number}_relationship`]
             const occupation = driver[`guarantor_${number}_occupation`]
+            const ghanaCard = driver[`guarantor_${number}_ghana_card`]
+            const residentialArea = driver[`guarantor_${number}_residential_area`]
             return <div key={number} className="rounded-lg border border-slate-700 bg-[#080E1E] p-3">
               <p className="text-xs font-bold uppercase tracking-wide text-amber-300">Guarantor {number}</p>
               <p className="mt-2 break-words font-semibold text-white">{name || 'Not provided'}</p>
               <p className="mt-1 text-xs text-slate-400">{relationship || 'Relationship not provided'}{occupation ? ` · ${occupation}` : ''}</p>
+              <p className="mt-2 break-words text-xs text-slate-300">Ghana Card: {ghanaCard || 'Not provided'}</p>
+              <p className="mt-1 break-words text-xs text-slate-300">Residential Area / GhanaPostGPS: {residentialArea || 'Not provided'}</p>
               {phone
                 ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                   <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{phone}</a>
@@ -3953,6 +4198,37 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
     }
   }
 
+  async function rejectOwnerSubmission(vehicle) {
+    if (!supabase || approvingId) return
+    if (!window.confirm(`Delete the pending ${vehicle.car_model || 'vehicle'} owner submission? This cannot be undone.`)) return
+    setApprovingId(String(vehicle.id))
+    setError('')
+    setWarning('')
+    try {
+      const { data, error: rejectError } = await supabase
+        .from('vehicles')
+        .delete()
+        .eq('id', vehicle.id)
+        .eq('approval_status', 'pending_review')
+        .select('id')
+      if (rejectError) throw rejectError
+      if (!data?.length) throw new Error('The pending submission was not found or could not be deleted.')
+      onDelete([vehicle.id])
+      onRefresh()
+      if (vehicle.photo_url) {
+        const path = vehiclePhotoObjectPath(vehicle.photo_url)
+        if (path) {
+          const cleanupMessage = await removeVehiclePhoto(path, 'The rejected submission was deleted, but its uploaded photo could not be removed')
+          if (cleanupMessage) setWarning(cleanupMessage)
+        }
+      }
+    } catch (rejectError) {
+      setError(rejectError instanceof Error ? rejectError.message : 'The owner submission could not be rejected.')
+    } finally {
+      setApprovingId('')
+    }
+  }
+
   async function saveVehicle(event) {
     event.preventDefault()
     if (saveInProgress.current) return
@@ -4057,44 +4333,43 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   }
 
   return <div className="space-y-8">
-    {pendingSubmissions.length > 0 && (
-      <section className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-50 to-white p-5 shadow-lg shadow-amber-900/10 sm:p-6">
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/30 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-700">Incoming owner submissions</p>
-            <h2 className="mt-1 text-xl font-bold text-navy">{pendingSubmissions.length} Pending Review</h2>
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Incoming owner submissions</p>
+            <h2 className="mt-1 text-xl font-bold text-white">{pendingSubmissions.length} Pending Review</h2>
           </div>
         </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {pendingSubmissions.length > 0 ? <div className="mt-4 grid gap-4 md:grid-cols-2">
           {pendingSubmissions.map((vehicle) => {
             const ownerPhone = normalizeGhanaPhoneNumber(vehicle.dealer_phone || '')
             const ownerName = vehicle.dealer_name || vehicle.lot_name || 'Vehicle owner'
             return (
-              <article key={vehicle.id} className="rounded-xl border border-amber-300/60 bg-white p-4">
+              <article key={vehicle.id} className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-bold text-navy">{vehicle.car_model} {vehicle.car_year}</h3>
-                    <p className="mt-1 text-sm text-slate-600">{ownerName} · {vehicle.lot_location}</p>
+                    <h3 className="font-bold text-white">{vehicle.car_model} {vehicle.car_year}</h3>
+                    <p className="mt-1 text-sm text-slate-300">{ownerName} · {vehicle.lot_location}</p>
                   </div>
-                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">{vehicle.owner_type || 'Commercial Dealership'}</span>
+                  <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-200">{vehicle.owner_type || 'Commercial Dealership'}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-900">{vehicle.vehicle_category || 'Compact Car'}</span>
-                  <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">{vehicle.condition || 'Slightly Used'}</span>
+                  <span className="rounded-full border border-cyan-300/30 bg-cyan-400/10 px-2 py-1 text-[10px] font-bold text-cyan-100">{vehicle.vehicle_category || 'Compact Car'}</span>
+                  <span className="rounded-full border border-slate-500/50 bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-200">{vehicle.condition || 'Slightly Used'}</span>
                 </div>
-                {vehicle.specs_summary && <p className="mt-3 text-xs leading-relaxed text-slate-600">{vehicle.specs_summary}</p>}
-                {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 text-xs break-words text-slate-600">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
-                {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-600">GhanaPostGPS: {vehicle.digital_address}</p>}
-                {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-600">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                {vehicle.specs_summary && <p className="mt-3 text-xs leading-relaxed text-slate-300">{vehicle.specs_summary}</p>}
+                {(vehicle.owner_home_address || vehicle.overseas_home_address) && <p className="mt-2 break-words text-xs text-slate-300">{vehicle.overseas_home_address || vehicle.owner_home_address}</p>}
+                {vehicle.digital_address && <p className="mt-1 text-xs font-semibold text-slate-300">GhanaPostGPS: {vehicle.digital_address}</p>}
+                {vehicle.local_caretaker_name && <p className="mt-1 text-xs text-slate-300">Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
                 {vehicle.owner_type === 'Diaspora / Overseas Vehicle Owner' && (
-                  <div className="mt-3 rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-xs text-slate-700">
-                    <p className="font-bold text-amber-900">Diaspora Owner</p>
+                  <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs text-slate-200">
+                    <p className="font-bold text-amber-200">Diaspora Owner</p>
                     <p className="mt-1">{vehicle.diaspora_owner_name || vehicle.dealer_name}</p>
-                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-700" href={`https://wa.me/${normalizeInternationalWhatsApp(vehicle.diaspora_owner_phone)}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
-                    {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-700" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
+                    {vehicle.diaspora_owner_phone && <a className="mt-1 block font-semibold text-emerald-300" href={`https://wa.me/${normalizeInternationalWhatsApp(vehicle.diaspora_owner_phone)}`} target="_blank" rel="noreferrer">{vehicle.diaspora_owner_phone} · WhatsApp</a>}
+                    {vehicle.diaspora_owner_email && <a className="mt-1 block font-semibold text-cyan-200" href={`mailto:${vehicle.diaspora_owner_email}`}>{vehicle.diaspora_owner_email}</a>}
                     {vehicle.diaspora_postal_code && <p className="mt-1">{vehicle.diaspora_country || 'Overseas'} · {vehicle.diaspora_postal_code}</p>}
                     {vehicle.overseas_home_address && <p className="mt-1 break-words">{vehicle.overseas_home_address}</p>}
-                    {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-800">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
+                    {vehicle.local_caretaker_name && <p className="mt-2 font-semibold text-slate-200">Local Caretaker: {vehicle.local_caretaker_name} · {vehicle.local_caretaker_phone}</p>}
                   </div>
                 )}
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -4103,25 +4378,25 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
                   {vehicle.has_gps_tracker && <span className="rounded-full bg-cyan-100 px-2 py-1 text-[10px] font-bold text-cyan-800">GPS Tracker</span>}
                   {vehicle.google_maps_url && <a className="rounded-full border border-cyan-300 px-2 py-1 text-[10px] font-bold text-cyan-700" href={vehicle.google_maps_url} target="_blank" rel="noreferrer">Open in Google Maps</a>}
                 </div>
-                <p className="mt-3 text-sm text-slate-700">Deposit: GHS {money(vehicle.initial_deposit)} · Weekly: GHS {money(vehicle.dealer_net_weekly)}</p>
-                {vehicle.insurance_tracker_terms && <p className="mt-1 text-xs text-amber-800">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
+                <p className="mt-3 text-sm tabular-nums text-slate-200">Deposit: GHS {money(vehicle.initial_deposit)} · Weekly: GHS {money(vehicle.dealer_net_weekly)}</p>
+                {vehicle.insurance_tracker_terms && <p className="mt-1 text-xs text-amber-200">Insurance &amp; GPS: {vehicle.insurance_tracker_terms}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {ownerPhone && (
                     <>
-                      <a className="inline-flex items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" href={`tel:+${ownerPhone}`}>Call Owner</a>
-                      <a className="inline-flex items-center justify-center rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-100" href={`https://wa.me/${ownerPhone}?text=${encodeURIComponent(`Hello ${ownerName}, Ibis Mobility & Fleet Services is reviewing your ${vehicle.car_model} ${vehicle.car_year} vehicle intake submission.`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                      <a className="inline-flex items-center justify-center rounded-lg border border-slate-600 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800" href={`tel:+${ownerPhone}`}>Call Owner</a>
+                      <a className="inline-flex items-center justify-center rounded-lg border border-green-400/30 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-200 hover:bg-green-500/20" href={`https://wa.me/${ownerPhone}?text=${encodeURIComponent(`Hello ${ownerName}, Ibis Mobility & Fleet Services is reviewing your ${vehicle.car_model} ${vehicle.car_year} vehicle intake submission.`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
                     </>
                   )}
                   <button type="button" className={buttonClass} onClick={() => approveOwnerSubmission(vehicle)} disabled={approvingId === String(vehicle.id)}>
-                    <Check size={16} />{approvingId === String(vehicle.id) ? 'Approving…' : 'Approve & Publish to /apply'}
+                    <Check size={16} />{approvingId === String(vehicle.id) ? 'Approving…' : 'Approve & Publish'}
                   </button>
+                  <button type="button" className="inline-flex items-center justify-center rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-sm font-semibold text-rose-200 hover:bg-rose-500/20" onClick={() => rejectOwnerSubmission(vehicle)} disabled={approvingId === String(vehicle.id)}><Trash2 size={15} />Delete / Reject</button>
                 </div>
               </article>
             )
           })}
-        </div>
-      </section>
-    )}
+        </div> : <p className="mt-4 rounded-xl border border-slate-700 bg-[#080E1E] p-5 text-center text-sm text-slate-400">No incoming owner submissions are awaiting review.</p>}
+    </section>
     <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
@@ -4422,20 +4697,38 @@ function DealerPage() {
     }
   }
 
-  if (!unlocked) return <Shell title="Asset Management"><main className="mx-auto max-w-md px-4 py-12"><section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/5"><div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" /><div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-navy"><LockKeyhole /></div><h2 className="text-2xl font-bold text-navy">Ibis Mobility & Fleet Services Asset Management</h2><p className="mt-2 text-sm text-slate-600">Enter the Dealer Showcase PIN set by Operations to view verified driver profiles.</p><form className="mt-6 space-y-4" onSubmit={unlock}><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>{error && <Notice error>{error}</Notice>}<button className={`${buttonClass} w-full`} disabled={loading}>{loading ? 'Verifying…' : 'Unlock Showcase'}</button></form></div></section></main></Shell>
+  if (!unlocked) return (
+    <Shell title="Asset Management">
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <section className="mx-auto max-w-md overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 shadow-2xl shadow-black/30">
+          <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-100" />
+          <div className="p-6 sm:p-8">
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/10 text-amber-300"><LockKeyhole /></div>
+            <h2 className="text-2xl font-bold text-white">Ibis Mobility &amp; Fleet Services Asset Management</h2>
+            <p className="mt-2 text-sm text-slate-300">Enter the Dealer Showcase PIN set by Operations to view verified driver profiles.</p>
+            <form className="mt-6 space-y-4" onSubmit={unlock}>
+              <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>
+              {error && <Notice error>{error}</Notice>}
+              <button className={`${buttonClass} w-full`} disabled={loading}>{loading ? 'Verifying…' : 'Unlock Showcase'}</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </Shell>
+  )
 
   return (
     <Shell title="Asset Management">
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <section className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4"><div className="flex items-center gap-2 font-semibold text-green-900"><ShieldCheck size={19} />Verified drivers only</div></section>
         {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
-        {loading ? <p className="py-12 text-center text-slate-500">Verifying Dealer Showcase access…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-900/5">
-          <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><UserRound /></div><div className="min-w-0"><h2 className="break-words text-lg font-bold text-navy">{driver.display_name}</h2><p className="text-sm text-slate-600">{driver.masked_phone}</p></div></div><span className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">Verified</span></div>
+        {loading ? <p className="py-12 text-center text-slate-300">Verifying Dealer Showcase access…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/20">
+          <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-200"><UserRound /></div><div className="min-w-0"><h2 className="break-words text-lg font-bold text-white">{driver.display_name}</h2><p className="text-sm text-slate-300">{driver.masked_phone}</p></div></div><span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-200">Verified</span></div>
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><Info label="Ghana Card (masked)" value={driver.masked_ghana_card} /><Info label="Area of Residence" value={driver.area_of_residence} /><Info label="DVLA License Class" value={driver.license_class} /><Info label="Platform Rating" value={driver.app_rating} /><Info label="Years Experience" value={driver.years_experience} /><Info label="Preferred Remittance" value={driver.payment_preference} /><Info label="Deposit Readiness" value={driver.deposit_ready} /></dl>
-          <div className="mt-4 rounded-xl border border-amber-300/70 bg-amber-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Vehicle Match</p><p className="mt-1 font-bold text-slate-900">{driver.assigned_vehicle || 'Any Available Compact Vehicle'}</p>{driver.weekly_rate != null && <p className="mt-1 text-sm text-slate-700">All-in: GHS {money(driver.weekly_rate)} / Week{driver.monthly_rate != null ? ` · GHS ${money(driver.monthly_rate)} / Month` : ''}</p>}</div>
+          <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Vehicle Match</p><p className="mt-1 font-bold text-white">{driver.assigned_vehicle || 'Any Available Compact Vehicle'}</p>{driver.weekly_rate != null && <p className="mt-1 text-sm text-slate-300">All-in: GHS {money(driver.weekly_rate)} / Week{driver.monthly_rate != null ? ` · GHS ${money(driver.monthly_rate)} / Month` : ''}</p>}</div>
           <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"><BadgeCheck size={14} />2 Credible Guarantors Verified</span><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{driver.deposit_ready}</span></div>
           <button className={`${buttonClass} mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
-        </article>)}</div> : <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">No verified drivers are currently available.</p>}
+        </article>)}</div> : <p className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-8 text-center text-slate-300">No verified drivers are currently available.</p>}
         <div className="mt-8 flex justify-center"><button type="button" className={secondaryButtonClass} onClick={() => navigate('/admin')}><ArrowLeft size={16} />Return to Operations</button></div>
       </main>
       {selected && <AgreementModal driver={selected} onClose={() => setSelected(null)} />}
@@ -4444,7 +4737,7 @@ function DealerPage() {
 }
 
 function Info({ label, value }) {
-  return <div><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-800">{value || '—'}</dd></div>
+  return <div><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-1 font-semibold text-slate-100">{value || '—'}</dd></div>
 }
 
 function AgreementModal({ driver, onClose }) {
@@ -4539,6 +4832,30 @@ function App() {
   const [installPrompt, setInstallPrompt] = useState(null)
   const [installDismissed, setInstallDismissed] = useState(false)
   const [toast, setToast] = useState('')
+  const [session, setSession] = useState(null)
+  const [portalDriver, setPortalDriver] = useState(null)
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    let active = true
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setToast(`Authentication state could not be checked: ${error.message}`)
+          return
+        }
+        setSession(data.session)
+      })
+      .catch((error) => {
+        if (active) setToast(error instanceof Error ? `Authentication state could not be checked: ${error.message}` : 'Authentication state could not be checked.')
+      })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => setSession(currentSession))
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event) => {
@@ -4570,7 +4887,17 @@ function App() {
     setInstallPrompt(null)
   }
 
-  return <>
+  async function signOutEverywhere() {
+    if (session?.user) {
+      if (!supabase) throw new Error(supabaseSetupMessage)
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    }
+    setPortalDriver(null)
+    window.dispatchEvent(new Event('ibis-global-signout'))
+  }
+
+  return <AppShellContext.Provider value={{ session, portalDriver, setPortalDriver, signOutEverywhere }}>
     <Routes>
       <Route path="/" element={<WelcomeLanding />} />
       <Route path="/apply" element={<ApplyPage />} />
@@ -4594,7 +4921,7 @@ function App() {
         </div>
       </aside>
     )}
-  </>
+  </AppShellContext.Provider>
 }
 
 export default App

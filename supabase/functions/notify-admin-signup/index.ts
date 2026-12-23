@@ -60,32 +60,56 @@ function detailRow(label: string, value: string, href = ''): string {
 function buildAlert(payload: DatabaseWebhook): { subject: string; text: string; html: string } {
   const record = payload.record
   const isDriver = payload.table === 'drivers'
-  const eventName = isDriver ? 'New Driver Application' : 'New Vehicle Listing'
+  const isSos = payload.table === 'sos_alerts'
+  const eventName = isSos
+    ? payload.type === 'UPDATE' ? 'Driver SOS Location Updated' : 'Emergency Driver SOS'
+    : isDriver ? 'New Driver Application' : 'New Vehicle Listing'
   const personName = isDriver
     ? asText(record.full_name)
-    : asText(record.diaspora_owner_name) || asText(record.dealer_name) || asText(record.lot_name)
+    : isSos
+      ? asText(record.driver_name)
+      : asText(record.diaspora_owner_name) || asText(record.dealer_name) || asText(record.lot_name)
   const phone = isDriver
     ? asText(record.phone_number)
-    : asText(record.diaspora_owner_phone) || asText(record.dealer_phone)
+    : isSos
+      ? asText(record.driver_phone)
+      : asText(record.diaspora_owner_phone) || asText(record.dealer_phone)
   const email = isDriver
     ? asText(record.email)
-    : asText(record.diaspora_owner_email)
+    : isSos ? '' : asText(record.diaspora_owner_email)
   const category = asText(record.vehicle_category)
   const ownerType = asText(record.owner_type)
-  const track = isDriver ? trackLabel(category) : trackLabel(ownerType)
+  const track = isSos ? 'Emergency SOS' : isDriver ? trackLabel(category) : trackLabel(ownerType)
   const vehicle = isDriver
     ? asText(record.preferred_vehicle) || asText(record.preferred_car)
-    : [asText(record.car_year), asText(record.car_model)].filter(Boolean).join(' ')
-  const location = isDriver ? asText(record.area_of_residence) : asText(record.lot_location)
+    : isSos
+      ? asText(record.vehicle_summary)
+      : [asText(record.car_year), asText(record.car_model)].filter(Boolean).join(' ')
+  const location = isDriver
+    ? asText(record.area_of_residence)
+    : isSos
+      ? [asText(record.latitude), asText(record.longitude)].filter(Boolean).join(', ')
+      : asText(record.lot_location)
+  const latitude = asText(record.latitude)
+  const longitude = asText(record.longitude)
+  const mapUrl = isSos
+    ? asText(record.google_maps_url)
+      || ( /^-?\d+(?:\.\d+)?$/.test(latitude) && /^-?\d+(?:\.\d+)?$/.test(longitude)
+        ? `https://www.google.com/maps?q=${latitude},${longitude}`
+        : '')
+    : ''
   const whatsappNumber = normalizeWhatsAppNumber(phone)
   const details = [
     detailRow('Full Name', personName),
     detailRow('Phone / WhatsApp', phone, whatsappNumber ? `https://wa.me/${whatsappNumber}` : ''),
     ...(email ? [detailRow('Email', email, `mailto:${encodeURIComponent(email)}`)] : [detailRow('Email', '')]),
     detailRow('Selected Program Track', track),
-    ...(isDriver ? [] : [detailRow('Vehicle Category', trackLabel(category))]),
-    detailRow(isDriver ? 'Preferred Vehicle' : 'Vehicle', vehicle),
-    detailRow(isDriver ? 'Area' : 'Lot Location', location),
+    ...(isDriver ? [detailRow('Gender', asText(record.gender))] : []),
+    ...(isDriver || isSos ? [] : [detailRow('Vehicle Category', trackLabel(category))]),
+    ...(isSos ? [detailRow('Vehicle', vehicle), detailRow('GPS Coordinates', location), detailRow('Google Maps Pin', mapUrl || 'Not available', mapUrl)] : [
+      detailRow(isDriver ? 'Preferred Vehicle' : 'Vehicle', vehicle),
+      detailRow(isDriver ? 'Area' : 'Lot Location', location),
+    ]),
   ].join('')
   const subjectName = (personName || 'New submission').replace(/[\r\n\t]+/g, ' ').slice(0, 120)
   const subject = `${eventName} — ${subjectName}`
@@ -95,9 +119,11 @@ function buildAlert(payload: DatabaseWebhook): { subject: string; text: string; 
     `Phone / WhatsApp: ${phone || 'Not provided'}`,
     `Email: ${email || 'Not provided'}`,
     `Selected Program Track: ${track}`,
-    ...(isDriver ? [] : [`Vehicle Category: ${trackLabel(category)}`]),
-    `${isDriver ? 'Preferred Vehicle' : 'Vehicle'}: ${vehicle || 'Not provided'}`,
-    `${isDriver ? 'Area' : 'Lot Location'}: ${location || 'Not provided'}`,
+    ...(isDriver ? [`Gender: ${asText(record.gender) || 'Not provided'}`] : []),
+    ...(isDriver || isSos ? [] : [`Vehicle Category: ${trackLabel(category)}`]),
+    ...(isSos
+      ? [`Vehicle: ${vehicle || 'Not provided'}`, `GPS Coordinates: ${location || 'Not provided'}`, `Google Maps Pin: ${mapUrl || 'Not available'}`]
+      : [`${isDriver ? 'Preferred Vehicle' : 'Vehicle'}: ${vehicle || 'Not provided'}`, `${isDriver ? 'Area' : 'Lot Location'}: ${location || 'Not provided'}`]),
     `Review: ${ADMIN_DASHBOARD_URL}`,
   ].join('\n')
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden"><tr><td style="padding:24px 28px;background:#060b19;color:#fff"><p style="margin:0 0 8px;color:#fbbf24;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase">Ibis Mobility &amp; Fleet Services</p><h1 style="margin:0;font-size:23px;line-height:1.3">${escapeHtml(eventName)}</h1></td></tr><tr><td style="padding:22px 18px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${details}</table><p style="margin:24px 0 4px;text-align:center"><a href="${ADMIN_DASHBOARD_URL}" style="display:inline-block;padding:13px 22px;border-radius:9px;background:#d99a16;color:#111827;font-size:14px;font-weight:bold;text-decoration:none">Review in Admin Dashboard</a></p></td></tr></table><p style="margin:16px 0 0;color:#64748b;font-size:11px;text-align:center">Automated submission alert</p></td></tr></table></body></html>`
@@ -148,7 +174,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return jsonResponse(400, { error: 'Invalid JSON payload.' })
   }
 
-  if (payload.type !== 'INSERT' || payload.schema !== 'public' || !['drivers', 'vehicles'].includes(payload.table)) {
+  const supportedEvent = payload.schema === 'public'
+    && ((payload.type === 'INSERT' && ['drivers', 'vehicles', 'sos_alerts'].includes(payload.table))
+      || (payload.table === 'sos_alerts' && payload.type === 'UPDATE'))
+  if (!supportedEvent) {
     return jsonResponse(202, { status: 'ignored', reason: 'Unsupported database event.' })
   }
 

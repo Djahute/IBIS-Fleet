@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Illustrated male fleet driver portrait">
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#39404a"/><stop offset="1" stop-color="#090d16"/></radialGradient>
+    <linearGradient id="shirt" x2="0" y2="1"><stop stop-color="#d6dbe0"/><stop offset="1" stop-color="#53606e"/></linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="120" fill="url(#bg)"/>
+  <circle cx="120" cy="120" r="108" fill="none" stroke="#e9b94e" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M35 240c7-44 37-68 85-68s78 24 85 68" fill="url(#shirt)"/>
+  <path d="M94 159h52v39c-15 13-37 13-52 0z" fill="#754a35"/>
+  <ellipse cx="120" cy="108" rx="47" ry="61" fill="#9b664a"/>
+  <path d="M73 93c-3-39 19-64 48-64 31 0 52 24 48 65l-10-15c-18 2-36-5-49-16-9 12-22 20-37 22z" fill="#211e1a"/>
+  <path d="M87 111h22m22 0h22" stroke="#322219" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="99" cy="112" r="3" fill="#f1c15c"/><circle cx="141" cy="112" r="3" fill="#f1c15c"/>
+  <path d="M112 138q8 5 16 0" fill="none" stroke="#513222" stroke-width="3" stroke-linecap="round"/>
+  <path d="M103 178h34l-17 22z" fill="#17202a" stroke="#f1c15c" stroke-width="2"/>
+</svg>

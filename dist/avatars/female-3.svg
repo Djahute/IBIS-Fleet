@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Illustrated female motorbike rider portrait">
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#3b3029"/><stop offset="1" stop-color="#090d16"/></radialGradient>
+    <linearGradient id="helmet" x2="0" y2="1"><stop stop-color="#f6d67e"/><stop offset="1" stop-color="#98702b"/></linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="120" fill="url(#bg)"/>
+  <circle cx="120" cy="120" r="108" fill="none" stroke="#f3c45f" stroke-opacity=".75" stroke-width="2"/>
+  <path d="M34 240c7-42 37-66 86-66s79 24 86 66" fill="#202c31"/>
+  <path d="M75 100c0-46 18-72 45-72s45 26 45 72v27H75z" fill="url(#helmet)" stroke="#f7e6ac" stroke-width="3"/>
+  <path d="M82 94c10-25 64-34 76-2v29H82z" fill="#101a22" stroke="#dbe4e6" stroke-width="3"/>
+  <ellipse cx="120" cy="129" rx="37" ry="47" fill="#98674b"/>
+  <path d="M91 124h18m22 0h18" stroke="#302018" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="100" cy="125" r="3" fill="#f3c45f"/><circle cx="140" cy="125" r="3" fill="#f3c45f"/>
+  <path d="M112 149q8 5 16 0" fill="none" stroke="#533524" stroke-width="3" stroke-linecap="round"/>
+  <path d="M73 87h94M89 55h62" stroke="#fff1bf" stroke-opacity=".65" stroke-width="3"/>
+</svg>

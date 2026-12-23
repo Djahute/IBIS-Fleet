@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Illustrated male motorbike rider portrait">
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#35312a"/><stop offset="1" stop-color="#090d16"/></radialGradient>
+    <linearGradient id="helmet" x2="0" y2="1"><stop stop-color="#f6d67e"/><stop offset="1" stop-color="#98702b"/></linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="120" fill="url(#bg)"/>
+  <circle cx="120" cy="120" r="108" fill="none" stroke="#f3c45f" stroke-opacity=".75" stroke-width="2"/>
+  <path d="M34 240c7-42 37-66 86-66s79 24 86 66" fill="#202c31"/>
+  <path d="M77 101c0-47 18-73 47-73s47 26 47 73v25H77z" fill="url(#helmet)" stroke="#f7e6ac" stroke-width="3"/>
+  <path d="M83 94c10-25 64-34 83-2v29H83z" fill="#101a22" stroke="#dbe4e6" stroke-width="3"/>
+  <ellipse cx="120" cy="128" rx="38" ry="47" fill="#82533a"/>
+  <path d="M92 124h17m22 0h17" stroke="#261b15" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="101" cy="125" r="3" fill="#f3c45f"/><circle cx="139" cy="125" r="3" fill="#f3c45f"/>
+  <path d="M112 149q8 5 16 0" fill="none" stroke="#44291e" stroke-width="3" stroke-linecap="round"/>
+  <path d="M73 88h94M89 56h62" stroke="#fff1bf" stroke-opacity=".65" stroke-width="3"/>
+</svg>

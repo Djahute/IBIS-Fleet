@@ -5,7 +5,7 @@
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #cbd5e1;
-  background: #060b19;
+  background: #060911;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -34,28 +34,31 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #060b19;
+  background-color: #060911;
   background-image:
-    radial-gradient(ellipse at 12% -8%, rgba(217, 119, 6, .16), transparent 36%),
-    radial-gradient(ellipse at 88% 26%, rgba(37, 99, 235, .13), transparent 38%),
-    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
-  background-size: auto, auto, 56px 56px, 56px 56px;
+    radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, .11), transparent 38%),
+    radial-gradient(ellipse at 12% 12%, rgba(245, 158, 11, .045), transparent 30%),
+    linear-gradient(rgba(245, 158, 11, .04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 158, 11, .04) 1px, transparent 1px);
+  background-size: auto, auto, 64px 64px, 64px 64px;
+  background-attachment: fixed;
 }
 .app-shell {
   min-height: 100vh;
-  padding-bottom: 6rem;
+  padding-bottom: 8rem;
   color: #cbd5e1;
-  background-color: #060b19;
+  background-color: #060911;
   background-image:
-    radial-gradient(ellipse at 14% 0%, rgba(217, 119, 6, .13), transparent 34%),
-    radial-gradient(ellipse at 88% 34%, rgba(37, 99, 235, .12), transparent 40%),
-    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
-  background-size: auto, auto, 56px 56px, 56px 56px;
+    radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, .09), transparent 40%),
+    radial-gradient(ellipse at 10% 18%, rgba(245, 158, 11, .035), transparent 32%),
+    linear-gradient(rgba(245, 158, 11, .04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 158, 11, .04) 1px, transparent 1px);
+  background-size: auto, auto, 64px 64px, 64px 64px;
+  background-attachment: fixed;
 }
 .app-header {
-  background: linear-gradient(112deg, #060b19 0%, #0b1120 58%, #0f172a 100%);
+  border-bottom: 1px solid rgba(245, 158, 11, .2);
+  background: rgba(9, 13, 22, .95);
 }
 .app-header::before {
   position: absolute;
@@ -63,20 +66,18 @@ body {
   content: "";
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse at 78% 40%, rgba(217, 119, 6, .2), transparent 40%),
-    radial-gradient(ellipse at 22% 100%, rgba(37, 99, 235, .12), transparent 38%),
-    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
-  background-size: auto, auto, 48px 48px, 48px 48px;
+    radial-gradient(ellipse at 78% 40%, rgba(245, 158, 11, .08), transparent 42%),
+    linear-gradient(rgba(245, 158, 11, .025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 158, 11, .025) 1px, transparent 1px);
+  background-size: auto, 56px 56px, 56px 56px;
 }
 .app-shell section,
 .app-shell article {
-  border-color: rgba(71, 85, 105, .7);
-  border-top: 2px solid rgba(245, 158, 11, .8);
-  background-color: rgba(15, 23, 42, .9);
+  border-color: rgba(245, 158, 11, .2);
+  background-color: rgba(13, 17, 26, .9);
   color: #e2e8f0;
   box-shadow: 0 25px 50px rgba(0, 0, 0, .5);
-  backdrop-filter: blur(24px);
+  backdrop-filter: blur(16px);
 }
 .app-shell article {
   position: relative;
@@ -90,22 +91,22 @@ body {
   top: 0;
   right: 0;
   left: 0;
-  height: 2px;
+  height: 1px;
   border-radius: 1rem 1rem 0 0;
-  background: linear-gradient(90deg, #f59e0b, #fcd34d, #f59e0b);
+  background: linear-gradient(90deg, transparent, rgba(245, 158, 11, .55), transparent);
   content: "";
 }
 .app-shell [class~="bg-white"],
 .app-shell [class~="bg-white/95"],
 .app-shell [class~="bg-white/80"] {
-  background-color: rgba(15, 23, 42, .9) !important;
+  background-color: rgba(13, 17, 26, .9) !important;
 }
 .app-shell [class~="bg-slate-50"],
 .app-shell [class~="bg-slate-50/70"],
 .app-shell [class~="bg-slate-50/60"],
 .app-shell [class~="bg-slate-100"],
 .app-shell [class~="bg-slate-100/80"] {
-  background-color: rgba(8, 14, 30, .88) !important;
+  background-color: rgba(9, 13, 22, .88) !important;
 }
 .app-shell [class~="bg-slate-800/60"],
 .app-shell [class~="bg-slate-800/90"] {
@@ -206,6 +207,22 @@ body {
 .app-shell input[type="radio"] {
   accent-color: #f59e0b;
 }
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0d111a inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc;
+}
+.concierge-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
 .apply-page {
   max-width: 64rem;
 }
@@ -239,6 +256,109 @@ body {
   .apply-page [class*="sm:text-base"] {
     font-size: 1rem !important;
   }
+}
+
+.portal-avatar-bezel {
+  border: 1px solid rgba(252, 211, 77, .9);
+  background: conic-gradient(from 15deg, #fbbf24, #713f12, #fde68a, #a16207, #f59e0b);
+  box-shadow: 0 0 24px rgba(245, 158, 11, .26), inset 0 0 18px rgba(251, 191, 36, .28);
+}
+.portal-avatar-bezel::after {
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(245, 158, 11, .38);
+  border-radius: 9999px;
+  content: "";
+  pointer-events: none;
+}
+.radar-scope {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(103, 232, 249, .42);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(34, 211, 238, .16), transparent 62%),
+    linear-gradient(rgba(34, 211, 238, .08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, .08) 1px, transparent 1px),
+    #06101a;
+  background-size: auto, 25% 25%, 25% 25%, auto;
+  box-shadow: inset 0 0 40px rgba(8, 145, 178, .2), 0 0 24px rgba(34, 211, 238, .12);
+  transform: perspective(800px) rotateX(7deg);
+}
+.radar-scope::before {
+  position: absolute;
+  z-index: 1;
+  inset: 3%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg 305deg, rgba(34, 211, 238, .28) 340deg, transparent 360deg);
+  animation: radar-sweep 7s linear infinite;
+  content: "";
+  pointer-events: none;
+}
+.radar-ring,
+.radar-crosshair,
+.radar-origin,
+.radar-contact {
+  position: absolute;
+  pointer-events: none;
+}
+.radar-ring {
+  top: 50%;
+  left: 50%;
+  border: 1px solid rgba(103, 232, 249, .38);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.radar-ring-400 { width: 88%; height: 88%; }
+.radar-ring-250 { width: 55%; height: 55%; }
+.radar-ring-100 { width: 22%; height: 22%; }
+.radar-crosshair { background: rgba(103, 232, 249, .2); }
+.radar-crosshair-x { top: 50%; left: 6%; width: 88%; height: 1px; }
+.radar-crosshair-y { top: 6%; left: 50%; width: 1px; height: 88%; }
+.radar-origin {
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #ecfeff;
+  border-radius: 50%;
+  background: #06b6d4;
+  box-shadow: 0 0 14px #22d3ee;
+  transform: translate(-50%, -50%);
+}
+.radar-contact {
+  z-index: 3;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fef3c7;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 14px #fbbf24;
+  transform: translate(-50%, -50%);
+}
+.radar-compass,
+.radar-range {
+  position: absolute;
+  z-index: 4;
+  color: rgba(207, 250, 254, .82);
+  font-size: clamp(8px, 2vw, 11px);
+  font-weight: 800;
+  text-shadow: 0 1px 5px #020617;
+}
+.radar-compass { transform: translate(-50%, -50%); }
+.radar-north { top: 4%; left: 50%; }
+.radar-east { top: 50%; left: 96%; }
+.radar-south { top: 96%; left: 50%; }
+.radar-west { top: 50%; left: 4%; }
+.radar-range-400 { top: 9%; right: 24%; }
+.radar-range-250 { top: 25%; right: 30%; }
+.radar-range-100 { top: 41%; right: 36%; }
+@keyframes radar-sweep {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radar-scope::before { animation-duration: 30s; }
 }
   .welcome-landing {
     isolation: isolate;
