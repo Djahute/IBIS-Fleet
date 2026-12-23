@@ -333,7 +333,7 @@ function Shell({ title, children, back }) {
               <span className="hidden sm:block"><IbisLogo className="h-10 w-[205px] lg:w-[245px]" /></span>
             </button>
           </div>
-          {title !== 'Executive Ownership' && (
+          {title !== 'Executive Ownership' && title !== 'Driver Portal' && (
             <div className="hidden min-w-0 items-center gap-3 rounded-full border border-white/15 bg-white/5 px-4 py-2 lg:flex">
               <span className="h-2 w-2 rounded-full bg-goldfleet shadow-[0_0_10px_#F59E0B]" />
               <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
@@ -2661,7 +2661,6 @@ function DriverPortalPage() {
   const verified = ['Verified', 'Placed'].includes(profile.vetting_status)
   const rejected = profile.vetting_status === 'Rejected'
   const statusText = profile.vetting_status || 'Pending'
-  const whatsappUrl = `https://wa.me/${IBIS_WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Ibis Mobility & Fleet Services, I am ${profile.full_name}. My driver application status is ${statusText}. Please assist me with my application.`)}`
   const maskedCard = profile.ghana_card ? `GHA-•••••••••-${String(profile.ghana_card).slice(-1)}` : 'Ghana Card on file'
   const cameraDistances = gps && Number.isFinite(gps.accuracy) && gps.accuracy <= 120
     ? cameras.map((camera) => ({
@@ -2776,7 +2775,7 @@ function DriverPortalPage() {
         </div>
         <div className="mt-5 grid items-center gap-5 lg:grid-cols-[minmax(0,1fr)_250px]">
           <div className="min-w-0">
-            <p className="mb-3 text-center text-xs font-black uppercase tracking-[0.18em] text-cyan-200">Live 400m Perimeter Radar</p>
+            <p className="mb-3 text-center text-xs font-black uppercase tracking-[0.18em] text-amber-200">Live 400m Perimeter Radar</p>
             <PerimeterRadar checkpoint={nearestCheckpoint} bearing={nearestBearing} />
           </div>
           <aside className="grid gap-2 rounded-xl border border-cyan-300/20 bg-[#080E1E] p-4" aria-label="Live telemetry readout">
@@ -2885,19 +2884,29 @@ function DriverPortalPage() {
         <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" /><h2 className="text-lg font-bold">Selected Vehicle &amp; Terms</h2></div>
         <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
         <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{profile.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{profile.vehicle_condition || 'Slightly Used'}</span>{profile.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {profile.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
-        {profile.vehicle_terms ? (
-          <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
-            <div><p className="text-xs text-slate-500">Deposit GHS</p><p className="mt-1 font-bold tabular-nums text-navy">{profile.vehicle_terms.initial_deposit == null ? 'Not set' : money(profile.vehicle_terms.initial_deposit)}</p></div>
-            <div><p className="text-xs text-slate-500">Weekly Rate GHS</p><p className="mt-1 font-bold tabular-nums text-navy">{money(profile.vehicle_terms.weekly_rate)}</p></div>
-            <div><p className="text-xs text-slate-500">Duration Months</p><p className="mt-1 font-bold tabular-nums text-navy">{profile.vehicle_terms.contract_duration_months}</p></div>
-          </div>
-        ) : <p className="mt-2 text-sm text-slate-500">If a vehicle was linked to your application, its current public rates will appear here.</p>}
+        {(() => {
+          const category = profile.vehicle_category || 'Compact Car'
+          const baselineTerms = category === 'Motorbike'
+            ? { deposit: 1500, weeklyRate: 350, duration: 12 }
+            : ['Electric Vehicle (EV)', 'EV / Hybrid'].includes(category)
+              ? { deposit: 4500, weeklyRate: 900, duration: 36 }
+              : { deposit: 3500, weeklyRate: 750, duration: 36 }
+          const terms = profile.vehicle_terms
+          const deposit = terms
+            ? terms.initial_deposit == null ? 'Not set' : `GHS ${money(terms.initial_deposit)}`
+            : `GHS ${money(baselineTerms.deposit)}`
+          const weeklyRate = terms ? `GHS ${money(terms.weekly_rate)}/wk` : `GHS ${money(baselineTerms.weeklyRate)}/wk`
+          const duration = terms?.contract_duration_months ?? baselineTerms.duration
+          return (
+            <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Deposit</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{deposit}</p></div>
+              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Weekly Rate</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{weeklyRate}</p></div>
+              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Duration</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{duration} Months</p></div>
+            </div>
+          )
+        })()}
       </section>
 
-      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-700 bg-[#080E1E] p-4 sm:flex-row sm:items-center sm:p-5">
-        <div><h2 className="font-bold text-white">Need help with your application?</h2><p className="mt-1 text-sm text-slate-400">Message the Ibis Mobility & Fleet Services support desk directly.</p></div>
-        <a className="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-green-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-400/40" href={whatsappUrl} target="_blank" rel="noreferrer">Message Ibis Mobility & Fleet Services Desk on WhatsApp (059 286 7978)</a>
-      </section>
       </div>
     </main>
   </Shell>
@@ -3324,17 +3333,23 @@ function PerimeterRadar({ checkpoint, bearing }) {
     ? { left: `${50 + Math.sin(radians) * radius}%`, top: `${50 - Math.cos(radians) * radius}%` }
     : undefined
 
-  return <div className="radar-scope mx-auto aspect-square w-full max-w-[390px]" role="img" aria-label="Live 400 meter GPS perimeter radar">
-    <span className="radar-compass radar-north">N</span><span className="radar-compass radar-east">E</span>
-    <span className="radar-compass radar-south">S</span><span className="radar-compass radar-west">W</span>
-    <span className="radar-range radar-range-400">400m</span>
-    <span className="radar-range radar-range-250">250m</span>
-    <span className="radar-range radar-range-100">100m</span>
-    <span className="radar-ring radar-ring-400" /><span className="radar-ring radar-ring-250" />
-    <span className="radar-ring radar-ring-100" /><span className="radar-crosshair radar-crosshair-x" />
-    <span className="radar-crosshair radar-crosshair-y" /><span className="radar-sweep" />
-    <span className="radar-origin" />
-    {contactStyle && <span className="radar-contact" style={contactStyle} />}
+  return <div className="relative mx-auto aspect-square w-full max-w-[390px] overflow-hidden rounded-full border border-amber-400/35 bg-[#090d16] shadow-[inset_0_0_40px_rgba(217,119,6,0.2),0_0_24px_rgba(245,158,11,0.12)]" style={{ transform: 'perspective(900px) rotateX(18deg)' }} role="img" aria-label="Live 400 meter GPS perimeter radar">
+    <span className="absolute inset-[3%] rounded-full" style={{ background: 'conic-gradient(from 0deg, transparent 0deg 305deg, rgba(251,191,36,0.42) 340deg, transparent 360deg)', animation: 'radar-sweep 7s linear infinite' }} aria-hidden="true" />
+    <span className="absolute inset-[6%] rounded-full border border-amber-400/20" aria-hidden="true" />
+    <span className="absolute left-1/2 top-1/2 h-[88%] w-[88%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-400/35" aria-hidden="true" />
+    <span className="absolute left-1/2 top-1/2 h-[55%] w-[55%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-400/35" aria-hidden="true" />
+    <span className="absolute left-1/2 top-1/2 h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-400/35" aria-hidden="true" />
+    <span className="absolute left-[6%] top-1/2 h-px w-[88%] bg-amber-400/20" aria-hidden="true" />
+    <span className="absolute left-1/2 top-[6%] h-[88%] w-px bg-amber-400/20" aria-hidden="true" />
+    <span className="absolute left-1/2 top-[4%] -translate-x-1/2 text-[10px] font-black text-amber-200">N</span>
+    <span className="absolute left-[96%] top-1/2 -translate-x-1/2 -translate-y-1/2 text-[10px] font-black text-amber-200">E</span>
+    <span className="absolute left-1/2 top-[96%] -translate-x-1/2 -translate-y-1/2 text-[10px] font-black text-amber-200">S</span>
+    <span className="absolute left-[4%] top-1/2 -translate-x-1/2 -translate-y-1/2 text-[10px] font-black text-amber-200">W</span>
+    <span className="absolute right-[24%] top-[9%] text-[9px] font-black text-amber-200/90">400m</span>
+    <span className="absolute right-[30%] top-[25%] text-[9px] font-black text-amber-200/90">250m</span>
+    <span className="absolute right-[36%] top-[41%] text-[9px] font-black text-amber-200/90">100m</span>
+    <span className="absolute left-1/2 top-1/2 z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-100 bg-amber-400 shadow-[0_0_16px_#fbbf24]" aria-hidden="true" />
+    {contactStyle && <span className="absolute z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-100 bg-amber-500 shadow-[0_0_14px_#fbbf24]" style={contactStyle} aria-hidden="true" />}
   </div>
 }
 
