@@ -37,8 +37,8 @@ const locations = GREATER_ACCRA_LOCATIONS
 const vehicleStatuses = ['Available', 'Reserved', 'Placed']
 const vehicleFormStatuses = ['Available', 'Reserved']
 const driverStatuses = ['All', 'Pending', 'Verified', 'Placed', 'Rejected']
-const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Dealer Showcase Mode Launcher']
-const adminTabLabels = ['Pipeline', 'Inventory', 'Showcase']
+const tabs = ['Driver Pipeline', 'Lot Inventory & Private Margin Calculator', 'Incoming Owner Submissions', 'Dealer Showcase & SOS']
+const adminTabLabels = ['Pipeline', 'Inventory', 'Owner Submissions', 'Showcase & SOS']
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
@@ -108,16 +108,22 @@ const FLEET_VEHICLE_IMAGES = {
   'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
 }
 
-function FleetVehicleVisual({ name = '', category = '', className = '' }) {
-  const image = FLEET_VEHICLE_IMAGES[name]
-    || (name.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? '/vehicles/ev-seagull.png' : null)
-    || (name.startsWith('Any Available') && category === 'Motorbike' ? '/vehicles/bike-haojue125.png' : null)
-    || (name.startsWith('Any Available') ? '/vehicles/compact-hatch.png' : null)
+function FleetVehicleVisual({ name = '', category = '', className = '', compact = false }) {
+  const vehicleName = String(name || '')
+  const normalizedName = vehicleName.toLocaleLowerCase()
+  const matchingModel = Object.entries(FLEET_VEHICLE_IMAGES).find(([model]) => (
+    !model.startsWith('Any Available') && normalizedName.includes(model.toLocaleLowerCase())
+  ))
+  const image = FLEET_VEHICLE_IMAGES[vehicleName]
+    || matchingModel?.[1]
+    || (vehicleName.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? '/vehicles/ev-seagull.png' : null)
+    || (vehicleName.startsWith('Any Available') && category === 'Motorbike' ? '/vehicles/bike-haojue125.png' : null)
+    || (vehicleName.startsWith('Any Available') ? '/vehicles/compact-hatch.png' : null)
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`h-32 overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] p-2 ${className}`}>
-      <img src={image} alt={`${name || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain" />
+    <div className={`${compact ? 'h-28' : 'h-32'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] p-2 ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain" />
     </div>
   )
 }
@@ -497,7 +503,7 @@ const adminNotesButtonClass = 'inline-flex items-center justify-center rounded-l
 const deleteButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/40 disabled:cursor-not-allowed disabled:opacity-50'
 const idReviewButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-400 shadow-sm transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50'
 
-function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onDelete, busy }) {
+function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onVerify, onPlace, canPlace = true, onDelete, busy }) {
   if (!itemCount) return null
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700/80 bg-[#080E1E] px-3.5 py-2.5">
@@ -513,8 +519,10 @@ function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onTog
         Select All ({itemCount})
       </label>
       {selectedCount > 0 && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="text-sm font-semibold text-slate-300 hover:text-white hover:underline disabled:opacity-50" onClick={onClear} disabled={busy}>Clear</button>
+          {onVerify && <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50" onClick={onVerify} disabled={busy}><ShieldCheck size={15} aria-hidden="true" />Verify Selected</button>}
+          {onPlace && <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50" onClick={onPlace} disabled={busy || !canPlace}><Check size={15} aria-hidden="true" />Mark Placed</button>}
           <button type="button" className={deleteButtonClass} onClick={onDelete} disabled={busy}>
             <Trash2 size={15} aria-hidden="true" />Delete Selected ({selectedCount})
           </button>
@@ -3149,7 +3157,7 @@ function DriverPortalActions({ driver }) {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.')
       await navigator.clipboard.writeText(driverPortalUrl)
       setCopied(true)
-      showFloatingToast('Driver Portal link copied')
+      showFloatingToast('Copied!')
     } catch (copyError) {
       setError(copyError instanceof Error ? copyError.message : 'The Driver Portal link could not be copied.')
     }
@@ -3158,7 +3166,7 @@ function DriverPortalActions({ driver }) {
   return <div>
     <div className="flex flex-wrap gap-2">
       <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" onClick={copyPortalLink}>
-        <Copy size={14} aria-hidden="true" />{copied ? 'Link Copied' : 'Copy Driver Portal Link'}
+        <Copy size={14} aria-hidden="true" />{copied ? 'Copied!' : 'Copy Driver Portal Link'}
       </button>
       {whatsappUrl
         ? <a className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/25" href={whatsappUrl} target="_blank" rel="noreferrer">Send Portal Link via WhatsApp</a>
@@ -3273,10 +3281,27 @@ function AdminPage() {
   const [tab, setTab] = useState(tabs[0])
   const [drivers, setDrivers] = useState([])
   const [vehicles, setVehicles] = useState([])
-  const [metrics, setMetrics] = useState({ totalDrivers: 0, activeDrivers: 0, pendingKyc: 0, fleetInventory: 0, weeklyRemittance: 0 })
+  const [pipelineQuickFilter, setPipelineQuickFilter] = useState({ status: 'All', revision: 0 })
   const [sosAlerts, setSosAlerts] = useState([])
   const [sosFeedError, setSosFeedError] = useState('')
   const [resolvingSosId, setResolvingSosId] = useState('')
+  const weeklyRatesByVehicle = new Map(vehicles.map((vehicle) => [String(vehicle.id), Number(vehicle.driver_all_in_weekly) || 0]))
+  const metrics = {
+    totalDrivers: drivers.length,
+    activeDrivers: drivers.filter((driver) => ['Verified', 'Placed'].includes(driver.vetting_status)).length,
+    pendingKyc: drivers.filter((driver) => driver.vetting_status === 'Pending').length,
+    fleetInventory: vehicles.length,
+    weeklyRemittance: drivers.reduce((total, driver) => (
+      driver.vetting_status === 'Placed' && driver.selected_vehicle_id
+        ? total + (weeklyRatesByVehicle.get(String(driver.selected_vehicle_id)) || 0)
+        : total
+    ), 0)
+  }
+
+  function quickFilterPipeline(status) {
+    setTab(tabs[0])
+    setPipelineQuickFilter((current) => ({ status, revision: current.revision + 1 }))
+  }
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -3306,7 +3331,7 @@ function AdminPage() {
       setTab(tabs[0])
       setDrivers([])
       setVehicles([])
-      setMetrics({ totalDrivers: 0, activeDrivers: 0, pendingKyc: 0, fleetInventory: 0, weeklyRemittance: 0 })
+      setPipelineQuickFilter({ status: 'All', revision: 0 })
       setSosAlerts([])
       setSosFeedError('')
       setResolvingSosId('')
@@ -3321,17 +3346,12 @@ function AdminPage() {
     async function load() {
       setError('')
       try {
-        const [driverResult, vehicleResult, leadsCount, verifiedCount, placedCount, availableCount, pendingKycCount] = await Promise.all([
+        const [driverResult, vehicleResult] = await Promise.all([
           supabase.from('drivers').select('id, full_name, phone_number, email, gender, ghana_card_number, ghana_card_photo, profile_photo_url, area_of_residence, license_class, app_rating, years_experience, payment_preference, deposit_ready, preferred_vehicle, preferred_car, vetting_status, admin_notes, has_two_guarantors, selected_vehicle_id, guarantor_1_name, guarantor_1_phone, guarantor_1_relationship, guarantor_1_occupation, guarantor_1_ghana_card, guarantor_1_residential_area, guarantor_2_name, guarantor_2_phone, guarantor_2_relationship, guarantor_2_occupation, guarantor_2_ghana_card, guarantor_2_residential_area, cid_officer_name, cid_badge_number, cid_station, cid_officer_phone, cid_reference_number, cid_verification_status, cid_fee_amount, cid_fee_paid, cid_notes, vehicle_category, vehicle_condition, ev_charging_ready, created_at').order('created_at', { ascending: false }),
-          supabase.from('vehicles').select('*').order('created_at', { ascending: false }),
-          supabase.from('drivers').select('id', { count: 'exact', head: true }),
-          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Verified'),
-          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Placed'),
-          supabase.from('vehicles').select('*', { count: 'exact', head: true }).eq('status', 'Available').eq('approval_status', 'approved'),
-          supabase.from('drivers').select('id', { count: 'exact', head: true }).eq('vetting_status', 'Pending')
+          supabase.from('vehicles').select('*').order('created_at', { ascending: false })
         ])
         if (!active) return
-        const firstError = driverResult.error || vehicleResult.error || leadsCount.error || verifiedCount.error || placedCount.error || availableCount.error || pendingKycCount.error
+        const firstError = driverResult.error || vehicleResult.error
         if (firstError) { setError(firstError.message); return }
         setDrivers(Array.isArray(driverResult.data) ? driverResult.data.map((driver) => ({
           ...driver,
@@ -3349,18 +3369,6 @@ function AdminPage() {
           car_model: vehicle?.car_model || 'Fleet Vehicle',
           transmission: vehicle?.transmission || 'Automatic'
         })) : [])
-        const loadedDrivers = Array.isArray(driverResult.data) ? driverResult.data : []
-        const loadedVehicles = Array.isArray(vehicleResult.data) ? vehicleResult.data : []
-        const placedDrivers = loadedDrivers.filter((driver) => driver.vetting_status === 'Placed' && driver.selected_vehicle_id)
-        const weeklyRatesByVehicle = new Map(loadedVehicles.map((vehicle) => [String(vehicle.id), Number(vehicle.driver_all_in_weekly) || 0]))
-        const weeklyRemittance = placedDrivers.reduce((total, driver) => total + (weeklyRatesByVehicle.get(String(driver.selected_vehicle_id)) || 0), 0)
-        setMetrics({
-          totalDrivers: leadsCount.count || 0,
-          activeDrivers: (verifiedCount.count || 0) + (placedCount.count || 0),
-          pendingKyc: pendingKycCount.count || 0,
-          fleetInventory: loadedVehicles.length,
-          weeklyRemittance
-        })
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : 'Operations data could not be loaded.')
       }
@@ -3408,11 +3416,14 @@ function AdminPage() {
     setResolvingSosId(alertId)
     setSosFeedError('')
     try {
-      const { error: resolveError } = await supabase
+      const { data: resolvedRows, error: resolveError } = await supabase
         .from('sos_alerts')
         .update({ status: 'resolved', resolved_at: new Date().toISOString() })
         .eq('id', alertId)
+        .eq('status', 'active')
+        .select('id')
       if (resolveError) throw resolveError
+      if (!resolvedRows?.length) throw new Error('The active SOS alert was not found or could not be resolved.')
       setSosAlerts((current) => current.filter((alert) => alert.id !== alertId))
     } catch (resolveError) {
       setSosFeedError(resolveError instanceof Error ? resolveError.message : 'The SOS alert could not be resolved.')
@@ -3505,10 +3516,21 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
-        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Active / Total Drivers', `${metrics.activeDrivers} / ${metrics.totalDrivers}`], ['Fleet Inventory', metrics.fleetInventory], ['Pending KYC', metrics.pendingKyc], ['Weekly Remittance GHS', `GHS ${money(metrics.weeklyRemittance)}`]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-xs">{label}</p><p className="mt-2 text-xl font-bold tabular-nums text-amber-200 sm:text-2xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-700 to-amber-400" /></div>)}</div>
+        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { label: 'ACTIVE / TOTAL DRIVERS', value: `${metrics.activeDrivers} / ${metrics.totalDrivers}`, onClick: () => quickFilterPipeline('Placed') },
+            { label: 'FLEET INVENTORY', value: metrics.fleetInventory, onClick: () => setTab(tabs[1]) },
+            { label: 'PENDING KYC', value: metrics.pendingKyc, onClick: () => quickFilterPipeline('Pending') },
+            { label: 'WEEKLY REMITTANCE', value: `GHS ${money(metrics.weeklyRemittance)}`, onClick: () => quickFilterPipeline('Placed') }
+          ].map(({ label, value, onClick }) => <button key={label} type="button" onClick={onClick} className="min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-left text-slate-100 shadow-lg shadow-black/30 backdrop-blur-sm transition hover:border-amber-400/50 hover:bg-[#111827] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30 sm:p-5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-xs">{label}</span>
+            <span className="mt-2 block text-xl font-bold tabular-nums text-amber-200 sm:text-2xl">{value}</span>
+            <span className="mt-3 block h-1 w-12 rounded-full bg-gradient-to-r from-slate-700 to-amber-400" />
+          </button>)}
+        </div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-xl shadow-black/30 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
-          <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-amber-400/20 bg-[#080e1e]/90 p-1">
+          <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-2 gap-1.5 border-b border-amber-400/20 bg-[#080e1e]/90 p-1 sm:grid-cols-4">
             {tabs.map((item, index) => <button key={item} type="button" role="tab" aria-label={item} aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 w-full truncate rounded-lg px-2 py-2.5 text-xs font-semibold transition-all sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{adminTabLabels[index]}</button>)}
           </div>
           <div className="p-4 sm:p-5">
@@ -3516,6 +3538,11 @@ function AdminPage() {
             {tab === tabs[0] && <DriverPipeline
               drivers={drivers}
               vehicles={vehicles}
+              filterRequest={pipelineQuickFilter}
+              onUpdate={(ids, patch) => {
+                const updatedIds = new Set(ids)
+                setDrivers((current) => current.map((driver) => updatedIds.has(driver.id) ? { ...driver, ...patch } : driver))
+              }}
               onRefresh={() => setSession({ ...session })}
               onDelete={(ids) => {
                 const deletedIds = new Set(ids)
@@ -3524,13 +3551,26 @@ function AdminPage() {
             />}
             {tab === tabs[1] && <Inventory
               vehicles={vehicles}
+              showSubmissions={false}
+              onUpdate={(id, patch) => setVehicles((current) => current.map((vehicle) => vehicle.id === id ? { ...vehicle, ...patch } : vehicle))}
               onRefresh={() => setSession({ ...session })}
               onDelete={(ids) => {
                 const deletedIds = new Set(ids)
                 setVehicles((current) => current.filter((vehicle) => !deletedIds.has(vehicle.id)))
               }}
             />}
-            {tab === tabs[2] && <ShowcaseLauncher navigate={navigate} />}
+            {tab === tabs[2] && <Inventory
+              vehicles={vehicles}
+              showSubmissions
+              submissionsOnly
+              onUpdate={(id, patch) => setVehicles((current) => current.map((vehicle) => vehicle.id === id ? { ...vehicle, ...patch } : vehicle))}
+              onRefresh={() => setSession({ ...session })}
+              onDelete={(ids) => {
+                const deletedIds = new Set(ids)
+                setVehicles((current) => current.filter((vehicle) => !deletedIds.has(vehicle.id)))
+              }}
+            />}
+            {tab === tabs[3] && <ShowcaseLauncher navigate={navigate} />}
           </div>
         </div>
       </main>
@@ -3565,7 +3605,7 @@ function PerimeterRadar({ checkpoint, bearing }) {
   </div>
 }
 
-function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
+function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh, onDelete }) {
   const [filter, setFilter] = useState('All')
   const [searchTerm, setSearchTerm] = useState('')
   const [sortBy, setSortBy] = useState('newest')
@@ -3575,6 +3615,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   const [error, setError] = useState('')
   const [previewDriver, setPreviewDriver] = useState(null)
   const bulkDeleteInProgress = useRef(false)
+  const bulkUpdateInProgress = useRef(false)
   const availableVehicles = vehicles.filter((vehicle) => vehicle.status === 'Available')
   const search = searchTerm.trim().toLocaleLowerCase()
   const filteredDrivers = (filter === 'All' ? drivers : drivers.filter((driver) => driver.vetting_status === filter))
@@ -3591,6 +3632,12 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   const selectedVisibleDrivers = listed.filter((driver) => selectedIds.has(driver.id))
   const selectedCount = selectedVisibleDrivers.length
   const allVisibleSelected = listed.length > 0 && selectedCount === listed.length
+  const placeableCount = selectedVisibleDrivers.filter((driver) => driver.vetting_status === 'Verified').length
+
+  useEffect(() => {
+    setFilter(filterRequest.status)
+    setSelectedIds(new Set())
+  }, [filterRequest])
 
   function toggleSelectAll() {
     setSelectedIds((current) => {
@@ -3628,22 +3675,73 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
   async function updateDriver(id, patch) {
     if (working) return false
     if (!supabase) { setError(supabaseSetupMessage); return false }
+    const previousDriver = drivers.find((driver) => driver.id === id)
     setWorking(id)
     setError('')
+    onUpdate([id], patch)
     try {
-      const { error: updateError } = await supabase.from('drivers').update(patch).eq('id', id)
-      if (updateError) { setError(updateError.message); return false }
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('drivers')
+        .update(patch)
+        .eq('id', id)
+        .select('id')
+      if (updateError) throw updateError
+      if (!updatedRows?.length) throw new Error('The driver application was not found or could not be updated.')
       setSelectedIds((current) => {
         const next = new Set(current)
         next.delete(id)
         return next
       })
       onRefresh()
+      if (patch.vetting_status) showFloatingToast(`${previousDriver?.full_name || 'Driver'} marked ${patch.vetting_status}`)
+      else if (patch.selected_vehicle_id !== undefined) showFloatingToast('Lot assignment saved')
+      else if (patch.admin_notes !== undefined) showFloatingToast('Admin notes saved')
+      else if (patch.cid_verification_status !== undefined || patch.cid_fee_paid !== undefined) showFloatingToast('CID verification checklist saved')
       return true
     } catch (updateError) {
+      if (previousDriver) onUpdate([id], previousDriver)
       setError(updateError instanceof Error ? updateError.message : 'The driver application could not be updated.')
       return false
     } finally {
+      setWorking('')
+    }
+  }
+
+  async function updateSelectedDrivers(status) {
+    if (working || bulkUpdateInProgress.current) return
+    const eligibleDrivers = status === 'Placed'
+      ? selectedVisibleDrivers.filter((driver) => driver.vetting_status === 'Verified')
+      : selectedVisibleDrivers.filter((driver) => driver.vetting_status !== 'Placed')
+    if (!eligibleDrivers.length) {
+      showFloatingToast(status === 'Placed' ? 'Verify selected drivers before placement' : 'No eligible drivers selected')
+      return
+    }
+    if (!supabase) { setError(supabaseSetupMessage); return }
+    const ids = eligibleDrivers.map((driver) => driver.id)
+    const previousDrivers = eligibleDrivers
+    bulkUpdateInProgress.current = true
+    setWorking('bulk')
+    setError('')
+    onUpdate(ids, { vetting_status: status })
+    try {
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('drivers')
+        .update({ vetting_status: status })
+        .in('id', ids)
+        .select('id')
+      if (updateError) throw updateError
+      const updatedIds = new Set((updatedRows || []).map((driver) => driver.id))
+      const failedDrivers = previousDrivers.filter((driver) => !updatedIds.has(driver.id))
+      failedDrivers.forEach((driver) => onUpdate([driver.id], driver))
+      setSelectedIds((current) => new Set([...current].filter((id) => !updatedIds.has(id))))
+      onRefresh()
+      if (updatedIds.size) showFloatingToast(`${updatedIds.size} driver${updatedIds.size === 1 ? '' : 's'} marked ${status}`)
+      if (failedDrivers.length) setError(`Updated ${updatedIds.size} selected drivers; ${failedDrivers.length} could not be updated.`)
+    } catch (updateError) {
+      previousDrivers.forEach((driver) => onUpdate([driver.id], driver))
+      setError(updateError instanceof Error ? updateError.message : `The selected drivers could not be marked ${status}.`)
+    } finally {
+      bulkUpdateInProgress.current = false
       setWorking('')
     }
   }
@@ -3744,6 +3842,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
 
       applicationDeleted = true
       onDelete([driver.id])
+      showFloatingToast(`${driver.full_name} application deleted`)
       setSelectedIds((current) => {
         const next = new Set(current)
         next.delete(driver.id)
@@ -3797,6 +3896,7 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       const deletedIdSet = new Set(deletedIds)
       const deletedDrivers = selectedDrivers.filter((driver) => deletedIdSet.has(driver.id))
       onDelete(deletedIds)
+      showFloatingToast(`${deletedIds.length} driver application${deletedIds.length === 1 ? '' : 's'} deleted`)
       setSelectedIds((current) => new Set([...current].filter((id) => !deletedIdSet.has(id))))
       onRefresh()
       const errors = []
@@ -3859,123 +3959,166 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
       allSelected={allVisibleSelected}
       onToggleAll={toggleSelectAll}
       onClear={() => setSelectedIds(new Set())}
+      onVerify={() => updateSelectedDrivers('Verified')}
+      onPlace={() => updateSelectedDrivers('Placed')}
+      canPlace={placeableCount > 0}
       onDelete={deleteSelected}
       busy={Boolean(working)}
     />
-    {listed.length === 0 ? <p className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-6 text-center text-sm text-slate-300">No drivers found for this filter and search.</p> : <div className="space-y-4">{listed.map((driver) => <article key={driver.id} className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/20 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <label className="mt-1 flex cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
-            <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
-          </label>
-          <div className="min-w-0">
-          <h3 className="break-words text-lg font-bold text-white">{driver.full_name}</h3>
-          <p className="mt-1 text-sm font-semibold text-slate-200">Ghana Card: {driver.ghana_card_number || '—'}</p>
-          {driver.gender && <span className="mt-2 inline-flex rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">{driver.gender}</span>}
-          {(driver.preferred_vehicle || driver.preferred_car) && <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"><CarFront size={14} aria-hidden="true" />Preferred vehicle: {driver.preferred_vehicle || driver.preferred_car}</p>}
-          <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{driver.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{driver.vehicle_condition || 'Slightly Used'}</span>{driver.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {driver.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300"><span>{driver.phone_number}</span><a className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizeGhanaPhoneNumber(driver.phone_number)}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">Message on WhatsApp</a><span className="rounded-full border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200">{driver.vetting_status}</span></div>
-          <div className="mt-2"><DriverPortalActions driver={driver} /></div>
-          </div>
-        </div>
-        <GhanaCardReview
-          driver={driver}
-          onDecline={() => declineIdMismatch(driver)}
-          onVerify={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
-          onPreview={() => setPreviewDriver(driver)}
-        />
-      </div>
-      <dl className="mt-4 grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">{[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-1 break-words font-semibold text-slate-100">{value}</dd></div>)}</dl>
-      <section className="mt-4 rounded-xl border border-amber-500/30 bg-slate-900/80 p-4">
-        <div className="mb-3">
-          <h4 className="font-bold text-amber-100">Guarantor Verification</h4>
-          <p className="mt-1 text-xs text-slate-400">Private contact details — visible to Operations only.</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[1, 2].map((number) => {
-            const name = driver[`guarantor_${number}_name`]
-            const phone = driver[`guarantor_${number}_phone`]
-            const normalizedPhone = normalizeGhanaPhoneNumber(phone)
-            const relationship = driver[`guarantor_${number}_relationship`]
-            const occupation = driver[`guarantor_${number}_occupation`]
-            const ghanaCard = driver[`guarantor_${number}_ghana_card`]
-            const residentialArea = driver[`guarantor_${number}_residential_area`]
-            return <div key={number} className="rounded-lg border border-slate-700 bg-[#080E1E] p-3">
-              <p className="text-xs font-bold uppercase tracking-wide text-amber-300">Guarantor {number}</p>
-              <p className="mt-2 break-words font-semibold text-white">{name || 'Not provided'}</p>
-              <p className="mt-1 text-xs text-slate-400">{relationship || 'Relationship not provided'}{occupation ? ` · ${occupation}` : ''}</p>
-              <p className="mt-2 break-words text-xs text-slate-300">Ghana Card: {ghanaCard || 'Not provided'}</p>
-              <p className="mt-1 break-words text-xs text-slate-300">Residential Area / GhanaPostGPS: {residentialArea || 'Not provided'}</p>
-              {phone
-                ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                  <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{phone}</a>
-                  <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Mobility & Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
+    {listed.length === 0 ? <p className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-6 text-center text-sm text-slate-300">No drivers found for this filter and search.</p> : <div className="space-y-4">{listed.map((driver) => {
+      const assignedVehicle = vehicles.find((vehicle) => String(vehicle.id) === String(driver.selected_vehicle_id))
+      const vehicleCategory = assignedVehicle?.vehicle_category || driver.vehicle_category || 'Compact Car'
+      const imageName = assignedVehicle?.car_model || driver.preferred_vehicle || driver.preferred_car || 'Any Available Compact Car'
+      const selectedVehicleName = assignedVehicle ? vehicleSummary(assignedVehicle) : driver.preferred_vehicle || driver.preferred_car || ANY_AVAILABLE_VEHICLE
+      const phone = normalizeGhanaPhoneNumber(driver.phone_number)
+      const messageUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hello ${driver.full_name}, we are contacting you regarding your driver application. Please reply to arrange your verification. Regards, Ibis Mobility & Fleet Services.`)}` : ''
+      const savingDriver = working === driver.id
+      return <article key={driver.id} className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/20 sm:p-5">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <section className="min-w-0 space-y-4 lg:col-span-7">
+            <header className="rounded-xl border border-amber-400/20 bg-[#080E1E] p-3 sm:p-4">
+              <div className="flex items-start gap-3">
+                <label className="mt-1 flex shrink-0 cursor-pointer items-center" aria-label={`Select ${driver.full_name}`}>
+                  <input className="accent-amber-500 h-4 w-4 cursor-pointer rounded" type="checkbox" checked={selectedIds.has(driver.id)} onChange={(event) => toggleSelected(driver.id, event.target.checked)} disabled={Boolean(working)} />
+                </label>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="break-words text-lg font-bold text-white">{driver.full_name}</h3>
+                    <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${driver.vetting_status === 'Placed' ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : driver.vetting_status === 'Rejected' ? 'border-rose-400/40 bg-rose-500/10 text-rose-200' : driver.vetting_status === 'Verified' ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200' : 'border-amber-400/40 bg-amber-500/10 text-amber-200'}`}>{driver.vetting_status || 'Pending'}</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+                    <span>Ghana Card: {driver.ghana_card_number || '—'}</span>
+                    <span>Gender: {driver.gender || '—'}</span>
+                    <span>{driver.phone_number || 'Phone not provided'}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {messageUrl
+                      ? <a className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:underline" href={messageUrl} target="_blank" rel="noreferrer"><MessageCircle size={14} aria-hidden="true" />Message on WhatsApp</a>
+                      : <span className="text-xs text-slate-500">WhatsApp unavailable · no phone number</span>}
+                    <DriverPortalActions driver={driver} />
+                  </div>
                 </div>
-                : <p className="mt-2 text-sm text-slate-500">Phone not provided</p>}
-            </div>
-          })}
-        </div>
-      </section>
-      <CidVerificationPanel
-        driver={driver}
-        busy={Boolean(working)}
-        onSave={updateDriver}
-      />
-      <div className="mt-4 max-w-xl">
-        <Field label="Assigned Lot Vehicle">
-          <select className={inputClass} value={driver.selected_vehicle_id || ''} disabled={Boolean(working)} onChange={(event) => assignVehicle(driver, event.target.value)}>
-            <option value="">Unassigned / Preferred Only</option>
-            {availableVehicles.map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)}</option>)}
-            {vehicles.filter((vehicle) => vehicle.status !== 'Available' && String(vehicle.id) === String(driver.selected_vehicle_id)).map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)} — {vehicle.status || 'Unavailable'}</option>)}
-          </select>
-        </Field>
-        {working === driver.id && <p className="mt-1 text-xs font-medium text-amber-700">Saving vehicle assignment…</p>}
-      </div>
-      <div className="mt-4 border-t border-slate-100 pt-4">
-        <Field label="Admin Notes">
-          <textarea
-            className={`${inputClass} min-h-20 resize-y`}
-            value={notes[driver.id] ?? driver.admin_notes ?? ''}
-            onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))}
-          />
-        </Field>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <button
-            className={adminNotesButtonClass}
-            disabled={Boolean(working)}
-            onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}
-          >
-            Save Notes
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={Boolean(working) || ['Verified', 'Placed'].includes(driver.vetting_status)}
-            onClick={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
-          >
-            <ShieldCheck size={15} aria-hidden="true" />Verify KYC
-          </button>
-          {['Placed', 'Rejected'].map((status) => {
-            const statusClass = status === 'Placed'
-              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md shadow-blue-600/25'
-              : 'border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-600 hover:text-white'
-            return (
-              <button
-                key={status}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-50 ${statusClass}`}
-                disabled={Boolean(working) || (status === 'Placed' && driver.vetting_status !== 'Verified')}
-                onClick={() => updateDriver(driver.id, { vetting_status: status })}
-              >
-                {status}
+              </div>
+            </header>
+
+            <section aria-label="KYC metrics">
+              <h4 className="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-amber-200">KYC &amp; Applicant Details</h4>
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {[['Area', driver.area_of_residence || '—'], ['License Class', driver.license_class || '—'], ['Rating', driver.app_rating ?? '—'], ['Years Experience', driver.years_experience ?? '—'], ['Remittance', driver.payment_preference || '—'], ['Deposit Readiness', driver.deposit_ready || '—']].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-amber-400/15 bg-amber-500/5 p-2.5">
+                  <dt className="text-[11px] text-slate-400">{label}</dt>
+                  <dd className="mt-1 break-words text-sm font-semibold text-slate-100">{value}</dd>
+                </div>)}
+              </dl>
+            </section>
+
+            <section className="rounded-xl border border-amber-500/25 bg-[#080E1E] p-3 sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-amber-100">Guarantor Verification</h4>
+                <p className="text-[11px] text-slate-400">Private contact details · Operations only</p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {[1, 2].map((number) => {
+                  const name = driver[`guarantor_${number}_name`]
+                  const guarantorPhone = driver[`guarantor_${number}_phone`]
+                  const normalizedPhone = normalizeGhanaPhoneNumber(guarantorPhone)
+                  const relationship = driver[`guarantor_${number}_relationship`]
+                  const occupation = driver[`guarantor_${number}_occupation`]
+                  const ghanaCard = driver[`guarantor_${number}_ghana_card`]
+                  const residentialArea = driver[`guarantor_${number}_residential_area`]
+                  return <div key={number} className="min-w-0 rounded-lg border border-slate-700 bg-[#0d111a] p-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-300">Guarantor {number}</p>
+                    <p className="mt-2 break-words font-semibold text-white">{name || 'Not provided'}</p>
+                    <p className="mt-1 text-xs text-slate-400">{relationship || 'Relationship not provided'}{occupation ? ` · ${occupation}` : ''}</p>
+                    <p className="mt-2 break-words text-xs text-slate-300">Ghana Card: {ghanaCard || 'Not provided'}</p>
+                    <p className="mt-1 break-words text-xs text-slate-300">Residential Area / GhanaPostGPS: {residentialArea || 'Not provided'}</p>
+                    {guarantorPhone
+                      ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                        <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{guarantorPhone}</a>
+                        <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Mobility & Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
+                      </div>
+                      : <p className="mt-2 text-sm text-slate-500">Phone not provided</p>}
+                  </div>
+                })}
+              </div>
+            </section>
+
+            <CidVerificationPanel driver={driver} busy={Boolean(working)} onSave={updateDriver} />
+          </section>
+
+          <aside className="min-w-0 space-y-4 lg:col-span-5">
+            <section className="rounded-xl border border-amber-400/20 bg-[#080E1E] p-3 sm:p-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-amber-200">Chosen Asset &amp; Assignment</h4>
+                <span className="rounded-full border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-slate-300">{vehicleCategory}</span>
+              </div>
+              <FleetVehicleVisual name={imageName} category={vehicleCategory} compact className="w-full" />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-bold text-white">{selectedVehicleName}</p>
+                <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-100">{assignedVehicle?.condition || driver.vehicle_condition || 'Slightly Used'}</span>
+              </div>
+              {assignedVehicle && <p className="mt-2 text-xs tabular-nums text-slate-300">Weekly remittance: GHS {money(assignedVehicle.driver_all_in_weekly)}</p>}
+              {vehicleCategory === 'Electric Vehicle (EV)' && <p className="mt-1 text-xs text-cyan-200">EV charging: {driver.ev_charging_ready ? 'Ready' : 'Not confirmed'}</p>}
+            </section>
+
+            <GhanaCardReview
+              driver={driver}
+              onDecline={() => declineIdMismatch(driver)}
+              onVerify={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
+              onPreview={() => setPreviewDriver(driver)}
+            />
+
+            <Field label="Assigned Lot Vehicle">
+              <select className={inputClass} value={driver.selected_vehicle_id || ''} disabled={Boolean(working)} onChange={(event) => assignVehicle(driver, event.target.value)}>
+                <option value="">Unassigned / Preferred Only</option>
+                {availableVehicles.map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)}</option>)}
+                {vehicles.filter((vehicle) => vehicle.status !== 'Available' && String(vehicle.id) === String(driver.selected_vehicle_id)).map((vehicle) => <option key={vehicle.id} value={String(vehicle.id)}>{vehicleSummary(vehicle)} — {vehicle.status || 'Unavailable'}</option>)}
+              </select>
+              {savingDriver && <span role="status" className="mt-1 block text-xs text-amber-200">Saving vehicle assignment…</span>}
+            </Field>
+
+            <Field label="Admin Notes">
+              <textarea
+                className={`${inputClass} min-h-20 resize-y`}
+                value={notes[driver.id] ?? driver.admin_notes ?? ''}
+                onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={adminNotesButtonClass} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>
+                {savingDriver ? 'Saving…' : 'Save Notes'}
               </button>
-            )
-          })}
-          <button className={deleteButtonClass} disabled={Boolean(working)} onClick={() => deleteDriver(driver)}>
-            <Trash2 size={15} />Delete
-          </button>
+              <button
+                type="button"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:border-emerald-300/60 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={Boolean(working) || ['Verified', 'Placed'].includes(driver.vetting_status)}
+                onClick={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
+              >
+                <ShieldCheck size={15} aria-hidden="true" />{savingDriver ? 'Saving…' : 'Verify KYC'}
+              </button>
+              <button
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-amber-300/50 bg-amber-400/15 px-3 py-2 text-sm font-bold text-amber-100 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={Boolean(working) || driver.vetting_status !== 'Verified'}
+                onClick={() => updateDriver(driver.id, { vetting_status: 'Placed' })}
+              >
+                {savingDriver ? 'Saving…' : 'Placed'}
+              </button>
+              <button
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-sm font-semibold text-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={Boolean(working)}
+                onClick={() => updateDriver(driver.id, { vetting_status: 'Rejected' })}
+              >
+                {savingDriver ? 'Saving…' : 'Rejected'}
+              </button>
+              <button type="button" className={`${deleteButtonClass} col-span-2`} disabled={Boolean(working)} onClick={() => deleteDriver(driver)}>
+                <Trash2 size={15} aria-hidden="true" />{savingDriver ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          </aside>
         </div>
-      </div>
-    </article>)}</div>}
+      </article>
+    })}</div>}
     {previewDriver && <DriverPortalPreviewModal driver={previewDriver} vehicles={vehicles} onClose={() => setPreviewDriver(null)} />}
   </div>
 }
@@ -3989,6 +4132,7 @@ function CidVerificationPanel({ driver, busy, onSave }) {
     cid_reference_number: driver.cid_reference_number || '',
     cid_verification_status: driver.cid_verification_status || 'Pending',
     cid_fee_paid: Boolean(driver.cid_fee_paid),
+    has_two_guarantors: Boolean(driver.has_two_guarantors),
     cid_notes: driver.cid_notes || ''
   }))
   const [saved, setSaved] = useState(false)
@@ -3997,6 +4141,17 @@ function CidVerificationPanel({ driver, busy, onSave }) {
     const { name, value, type, checked } = event.target
     setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
     setSaved(false)
+  }
+
+  async function saveChecklistField(field, value) {
+    const previousValue = form[field]
+    setForm((current) => ({ ...current, [field]: value }))
+    setSaved(false)
+    const patch = { [field]: value }
+    if (field === 'cid_fee_paid') patch.cid_fee_amount = 300
+    const savedSuccessfully = await onSave(driver.id, patch)
+    if (!savedSuccessfully) setForm((current) => ({ ...current, [field]: previousValue }))
+    setSaved(savedSuccessfully)
   }
 
   async function saveVerification(event) {
@@ -4010,6 +4165,7 @@ function CidVerificationPanel({ driver, busy, onSave }) {
       cid_verification_status: form.cid_verification_status,
       cid_fee_amount: 300,
       cid_fee_paid: form.cid_fee_paid,
+      has_two_guarantors: form.has_two_guarantors,
       cid_notes: form.cid_notes.trim() || null
     })
     setSaved(savedSuccessfully)
@@ -4020,6 +4176,20 @@ function CidVerificationPanel({ driver, busy, onSave }) {
   return <details className="mt-4 rounded-xl border border-amber-500/40 bg-slate-900/90 p-4">
     <summary className="cursor-pointer font-bold text-amber-300">CID Background &amp; Guarantor Verification (GHS 300 Fee)</summary>
     <form className="mt-4 space-y-4" onSubmit={saveVerification}>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-700 bg-[#080E1E] p-3 text-xs font-semibold text-slate-200">
+          <input className="mt-0.5 h-4 w-4 accent-amber-500" type="checkbox" checked={form.has_two_guarantors} disabled={busy} onChange={(event) => saveChecklistField('has_two_guarantors', event.target.checked)} />
+          Guarantors recorded
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-700 bg-[#080E1E] p-3 text-xs font-semibold text-slate-200">
+          <input className="mt-0.5 h-4 w-4 accent-amber-500" type="checkbox" checked={form.cid_verification_status === 'Cleared'} disabled={busy} onChange={(event) => saveChecklistField('cid_verification_status', event.target.checked ? 'Cleared' : 'Pending')} />
+          CID background cleared
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-700 bg-[#080E1E] p-3 text-xs font-semibold text-slate-200">
+          <input className="mt-0.5 h-4 w-4 accent-amber-500" type="checkbox" checked={form.cid_fee_paid} disabled={busy} onChange={(event) => saveChecklistField('cid_fee_paid', event.target.checked)} />
+          GHS 300 fee paid
+        </label>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Verifying CID Officer Full Name" labelClassName="text-slate-200">
           <input className={inputClass} name="cid_officer_name" value={form.cid_officer_name} onChange={updateField} autoComplete="off" />
@@ -4051,10 +4221,7 @@ function CidVerificationPanel({ driver, busy, onSave }) {
           <p className="text-sm font-semibold text-slate-100">Verification Fee: GHS 300</p>
           <p className="mt-1 text-xs text-slate-400">GHS 300 — {form.cid_fee_paid ? 'Paid' : 'Unpaid'}</p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-100">
-          <input className="h-4 w-4 accent-amber-500" type="checkbox" name="cid_fee_paid" checked={form.cid_fee_paid} onChange={updateField} />
-          Mark GHS 300 as paid
-        </label>
+        {saved && <span role="status" className="text-xs font-semibold text-emerald-300">Checklist saved</span>}
       </div>
       <Field label="Verification Remarks" labelClassName="text-slate-200">
         <textarea className={`${inputClass} min-h-24 resize-y`} name="cid_notes" value={form.cid_notes} onChange={updateField} />
@@ -4119,14 +4286,14 @@ function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
   return <>
     <div className="flex flex-col items-start gap-1 sm:items-end">
       <div className="flex flex-wrap gap-2 sm:justify-end">
-        <button className={idReviewButtonClass} onClick={viewPhoto} disabled={busy || !driver.ghana_card_photo}>
+        <button className={idReviewButtonClass} onClick={viewPhoto} disabled={busy}>
           <IdCard size={16} />{busy ? 'Loading ID…' : 'View Ghana Card ID'}
         </button>
         <button type="button" className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 shadow-sm transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" onClick={onPreview}>
           <Eye size={16} />Preview Portal
         </button>
       </div>
-      {!driver.ghana_card_photo && <span className="text-xs text-amber-800">ID photo not uploaded</span>}
+      {!driver.ghana_card_photo && <span className="text-xs text-amber-200">No ID photo uploaded</span>}
       {error && <span role="alert" className="max-w-xs text-xs text-red-700">{error}</span>}
     </div>
     {open && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy/75 p-4" role="dialog" aria-modal="true" aria-labelledby={`ghana-card-title-${driver.id}`}>
@@ -4166,7 +4333,7 @@ const newVehicle = {
   inspection_lat: '', inspection_lng: '', google_maps_url: ''
 }
 
-function Inventory({ vehicles, onRefresh, onDelete }) {
+function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = true, submissionsOnly = false }) {
   const [form, setForm] = useState({ ...newVehicle })
   const [editingVehicleId, setEditingVehicleId] = useState(null)
   const [locationFilter, setLocationFilter] = useState('All')
@@ -4419,12 +4586,17 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
     setError('')
     setWarning('')
     try {
-      const { error: approvalError } = await supabase
+      const { data: approvedRows, error: approvalError } = await supabase
         .from('vehicles')
         .update({ approval_status: 'approved', status: 'Available' })
         .eq('id', vehicle.id)
+        .eq('approval_status', 'pending_review')
+        .select('id')
       if (approvalError) throw approvalError
+      if (!approvedRows?.length) throw new Error('The pending vehicle submission was not found or could not be published.')
+      onUpdate(vehicle.id, { approval_status: 'approved', status: 'Available' })
       setWarning(`${vehicle.car_model} ${vehicle.car_year} was approved and published to /apply.`)
+      showFloatingToast(`${vehicle.car_model} published to the live fleet`)
       onRefresh()
     } catch (approvalError) {
       setError(approvalError instanceof Error ? approvalError.message : 'The owner submission could not be approved.')
@@ -4568,7 +4740,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
   }
 
   return <div className="space-y-5">
-    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/30 sm:p-5">
+    {showSubmissions && <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/30 sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Incoming owner submissions</p>
@@ -4631,7 +4803,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
             )
           })}
         </div> : <p className="mt-4 rounded-xl border border-slate-700 bg-[#080E1E] p-5 text-center text-sm text-slate-400">No incoming owner submissions are awaiting review.</p>}
-    </section>
+    </section>}
+    {!submissionsOnly && <>
     <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><h2 className="text-xl font-bold text-white">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-300">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
@@ -4721,6 +4894,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         </div>
       </form>
     </section>
+    </>}
+    {!submissionsOnly && <>
     <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-white">Saved Lot Vehicles</h2></div><div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Lot location</span><select aria-label="Filter by lot location" className={`${inputClass} w-full min-w-0`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option value="All">All locations</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></label>
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Vehicle status</span><select aria-label="Filter by vehicle status" className={`${inputClass} w-full min-w-0`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option value="All">All statuses</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -4742,6 +4917,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
       </div>
       {listed.length === 0 ? <p className="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500">No lot vehicles found for these filters.</p> : <div className="grid gap-4 md:grid-cols-2">{listed.map((vehicle) => <VehicleCard key={vehicle.id} vehicle={vehicle} selected={selectedIds.has(vehicle.id)} onToggleSelected={toggleVehicleSelected} onEdit={editVehicle} onDelete={handleDeletedVehicles} onRefresh={onRefresh} onWarning={setWarning} saving={busy || deleting} />)}</div>}
     </section>
+    </>}
   </div>
 }
 
@@ -4754,8 +4930,13 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
     setWorking(true)
     setError('')
     try {
-      const { error: updateError } = await supabase.from('vehicles').update({ status }).eq('id', vehicle.id)
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('vehicles')
+        .update({ status })
+        .eq('id', vehicle.id)
+        .select('id')
       if (updateError) { setError(updateError.message); return }
+      if (!updatedRows?.length) { setError('The vehicle was not found or could not be updated.'); return }
       onToggleSelected(vehicle.id, false)
       onRefresh()
     } catch (updateError) {
