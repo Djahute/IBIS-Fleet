@@ -98,6 +98,8 @@ const AppShellContext = createContext({
   session: null,
   portalDriver: null,
   setPortalDriver: () => {},
+  installAvailable: false,
+  installApp: async () => {},
   signOutEverywhere: async () => {}
 })
 const FLEET_CATEGORIES = ['All Fleet', 'Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)']
@@ -410,7 +412,7 @@ async function removeDriverAvatar(photoUrl) {
 
 function Shell({ title, children, back }) {
   const navigate = useNavigate()
-  const { session, portalDriver, signOutEverywhere } = useContext(AppShellContext)
+  const { session, portalDriver, installAvailable, installApp, signOutEverywhere } = useContext(AppShellContext)
   const logoTaps = useRef({ count: 0, lastAt: 0 })
 
   useEffect(() => {
@@ -464,6 +466,17 @@ function Shell({ title, children, back }) {
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/apply"><span className="sm:hidden">Apply</span><span className="hidden sm:inline">Apply to Drive</span></Link>
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/list-vehicle"><span className="sm:hidden">List</span><span className="hidden sm:inline">List Asset</span></Link>
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/driver-portal"><span className="sm:hidden">Portal</span><span className="hidden sm:inline">Driver Portal</span></Link>
+            {installAvailable && (
+              <button
+                type="button"
+                onClick={installApp}
+                aria-label="Install App"
+                className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-amber-400/50 bg-gradient-to-r from-amber-400 to-yellow-300 px-2 py-1.5 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 transition hover:brightness-110 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              >
+                <Download size={13} aria-hidden="true" />
+                Install App
+              </button>
+            )}
             {(session?.user || portalDriver || session?.user?.app_metadata?.role === 'operations_admin') && (
               <button type="button" onClick={handleSignOut} className={title === 'Driver Portal'
                 ? 'inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20'
@@ -5745,7 +5758,8 @@ function AgreementModal({ driver, onClose }) {
 function App() {
   const navigate = useNavigate()
   const [installPrompt, setInstallPrompt] = useState(null)
-  const [installDismissed, setInstallDismissed] = useState(false)
+  const [isInstalled, setIsInstalled] = useState(false)
+  const [isIosSafari, setIsIosSafari] = useState(false)
   const [toast, setToast] = useState('')
   const [session, setSession] = useState(null)
   const [portalDriver, setPortalDriver] = useState(null)
@@ -5773,15 +5787,33 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .catch((registrationError) => {
+          console.error('Service worker registration failed.', registrationError)
+        })
+    }
+
+    const userAgent = navigator.userAgent
+    const isIosDevice = /iPad|iPhone|iPod/i.test(userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    const isSafari = /Safari/i.test(userAgent) && !/(CriOS|FxiOS|EdgiOS|OPiOS)/i.test(userAgent)
+    setIsIosSafari(isIosDevice && isSafari)
+    setIsInstalled(
+      window.matchMedia('(display-mode: standalone)').matches
+      || navigator.standalone === true
+    )
+
     const handleBeforeInstallPrompt = (event) => {
       event.preventDefault()
       setInstallPrompt(event)
     }
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') setInstallDismissed(true)
+    const handleAppInstalled = () => {
+      setInstallPrompt(null)
+      setIsInstalled(true)
     }
-    window.addEventListener('keydown', handleEscape)
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
     const handleToast = (event) => {
       setToast(String(event.detail || ''))
       window.clearTimeout(window.__ibisToastTimer)
@@ -5790,16 +5822,27 @@ function App() {
     window.addEventListener('ibis-toast', handleToast)
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-      window.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('appinstalled', handleAppInstalled)
       window.removeEventListener('ibis-toast', handleToast)
     }
   }, [])
 
   async function installApp() {
+    if (isIosSafari) {
+      window.dispatchEvent(new CustomEvent('ibis-toast', { detail: 'Tap Share, then Add to Home Screen.' }))
+      return
+    }
     if (!installPrompt) return
-    installPrompt.prompt()
-    await installPrompt.userChoice
-    setInstallPrompt(null)
+    try {
+      await installPrompt.prompt()
+      const { outcome } = await installPrompt.userChoice
+      if (outcome === 'accepted') setIsInstalled(true)
+      setInstallPrompt(null)
+    } catch (installError) {
+      console.error('The app install prompt could not be opened.', installError)
+      window.dispatchEvent(new CustomEvent('ibis-toast', { detail: 'The app install prompt could not be opened.' }))
+      setInstallPrompt(null)
+    }
   }
 
   async function signOutEverywhere() {
@@ -5813,7 +5856,14 @@ function App() {
     navigate('/')
   }
 
-  return <AppShellContext.Provider value={{ session, portalDriver, setPortalDriver, signOutEverywhere }}>
+  return <AppShellContext.Provider value={{
+    session,
+    portalDriver,
+    setPortalDriver,
+    installAvailable: !isInstalled && (Boolean(installPrompt) || isIosSafari),
+    installApp,
+    signOutEverywhere
+  }}>
     <Routes>
       <Route path="/" element={<WelcomeLanding />} />
       <Route path="/apply" element={<ApplyPage />} />
@@ -5824,19 +5874,6 @@ function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     {toast && <div role="status" aria-live="polite" aria-atomic="true" className="fixed bottom-24 left-1/2 z-[90] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-center text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl sm:bottom-4">{toast}</div>}
-    {installPrompt && !installDismissed && (
-      <aside className="fixed bottom-4 left-4 right-4 z-[80] mx-auto max-w-md rounded-2xl border border-amber-400/40 bg-[#080E1E]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:left-auto sm:right-4" role="dialog" aria-label="Install Ibis Mobility & Fleet Services app">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300"><Download size={20} /></span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-white">Install Ibis Mobility & Fleet Services App</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">Quick access for applications and portal tracking.</p>
-          </div>
-          <button type="button" className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold text-slate-100" onClick={installApp}>Install</button>
-          <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white" onClick={() => setInstallDismissed(true)} aria-label="Dismiss install prompt"><X size={16} /></button>
-        </div>
-      </aside>
-    )}
   </AppShellContext.Provider>
 }
 
