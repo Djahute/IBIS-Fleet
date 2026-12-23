@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
   ArrowLeft, BadgeCheck, Bike, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
@@ -1333,55 +1333,66 @@ function WelcomeLanding() {
   }, [])
 
   const fleetTracks = [
-    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', baseline: 750, Icon: CarFront },
-    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', baseline: 900, Icon: CarFront },
-    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', baseline: 350, Icon: Bike }
+    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', programTrack: 'Compact Cars', image: '/vehicles/compact-hatch.png', baseline: 750 },
+    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', programTrack: 'Electric Vehicles (EV)', image: '/vehicles/ev-seagull.png', baseline: 900 },
+    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', programTrack: 'Motorbikes (Work & Pay)', image: '/vehicles/bike-haojue125.png', baseline: 350 }
   ]
 
   return (
     <Shell title="Executive Ownership">
-      <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-4 sm:px-6 sm:py-6">
-        <section className="welcome-hero gold-rim rounded-2xl border border-amber-400/20 p-4 text-center shadow-2xl sm:p-6">
-          <div className="welcome-orbit mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-1 ring-amber-400/40 shadow-[0_0_28px_rgba(245,158,11,0.2)] sm:h-20 sm:w-20">
-            <IbisLogo className="h-14 w-14 justify-center sm:h-[68px] sm:w-[68px]" emblemOnly />
-          </div>
-          <h1 className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight text-white sm:text-4xl">
-            Drive to Own or Monetize Your Fleet in Greater Accra
-          </h1>
-          <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
-          <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-2">
-            <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 px-1.5 py-2 text-[9px] font-semibold text-amber-100 hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-600 px-1.5 py-2 text-[9px] font-semibold text-slate-100 hover:border-amber-400/50 sm:px-3 sm:text-xs" to="/driver-portal">Driver Portal</Link>
+      <main className="welcome-landing mx-auto max-w-6xl space-y-2 px-4 py-3 sm:space-y-3 sm:px-6 sm:py-6">
+        <section className="welcome-hero gold-rim relative isolate overflow-hidden rounded-2xl border border-amber-400/20 p-3 text-center shadow-2xl sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-40 bg-[radial-gradient(ellipse_at_50%_90%,rgba(245,158,11,0.22),rgba(245,158,11,0.06)_38%,transparent_74%)] sm:h-48" />
+          <div className="relative z-10">
+            <div className="welcome-orbit mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-1 ring-amber-400/40 shadow-[0_0_28px_rgba(245,158,11,0.2)] sm:h-20 sm:w-20">
+              <IbisLogo className="h-14 w-14 justify-center sm:h-[68px] sm:w-[68px]" emblemOnly />
+            </div>
+            <h1 className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight text-white sm:text-4xl">
+              Drive to Own or Monetize Your Fleet in Greater Accra
+            </h1>
+            <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
+            <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-2">
+              <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
+              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 px-1.5 py-2 text-[9px] font-semibold text-amber-100 hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
+              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-600 px-1.5 py-2 text-[9px] font-semibold text-slate-100 hover:border-amber-400/50 sm:px-3 sm:text-xs" to="/driver-portal">Driver Portal</Link>
+            </div>
           </div>
         </section>
 
-        <section className="gold-rim rounded-2xl border border-amber-400/20 p-3 sm:p-4">
+        <section className="gold-rim rounded-2xl border border-amber-400/20 p-2 sm:p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Live Fleet Tracks</h2>
             {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
           </div>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            {fleetTracks.map(({ key, label, category, baseline, Icon }) => {
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+            {fleetTracks.map(({ key, label, category, programTrack, image, baseline }) => {
               const rate = liveRates[category]
-              return <article key={key} className="gold-rim min-w-0 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-2 sm:p-3">
-                <div className="flex items-center gap-1.5 text-amber-300">
-                  <Icon size={16} className="shrink-0 sm:h-[18px] sm:w-[18px]" />
-                  <h3 className="truncate text-[10px] font-bold text-slate-100 sm:text-sm">{label}</h3>
-                </div>
-                <p className="mt-1 whitespace-nowrap text-[10px] font-black tabular-nums text-amber-300 sm:text-base">GHS {money(rate || baseline)}/wk</p>
-                <span className="mt-1 inline-flex rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold text-amber-200 sm:text-[10px]">Rent-to-Own</span>
-              </article>
+              return <Link
+                key={key}
+                to="/apply"
+                state={{ fleetTrack: programTrack }}
+                aria-label={`Apply for ${label}`}
+                className="gold-rim flex min-w-0 items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-1.5 text-left hover:border-amber-400/50 sm:p-3"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-bold leading-tight text-slate-100 sm:text-sm">{label}</span>
+                  <span className="mt-1 block text-[10px] font-black leading-tight tabular-nums text-amber-300 sm:text-xs lg:text-sm">From GHS {money(rate || baseline)}/wk</span>
+                  <span className="mt-1 inline-flex whitespace-nowrap rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold leading-none text-amber-200 sm:text-[10px]">Rent-to-Own</span>
+                </span>
+                <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-400/15 bg-gradient-to-b from-amber-500/10 via-[#0a0f1a] to-[#060911] p-0.5 sm:h-24 sm:w-32 sm:p-1">
+                  <img className="h-full w-full object-contain" src={image} alt="" loading="lazy" />
+                </span>
+              </Link>
             })}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-400/20 p-3 sm:p-4">
+        <section className="rounded-2xl border border-amber-400/20 p-2 sm:p-4">
           <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Ownership Milestone Timeline</h2>
-          <ol className="mt-3 grid grid-cols-4 gap-1 sm:gap-2">
+          <ol className="relative mt-3 grid grid-cols-4 gap-1 sm:gap-2">
+            <span aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-3 h-px bg-gradient-to-r from-amber-500/30 via-amber-300/70 to-amber-500/30 sm:top-4" />
             {milestones.map(([title], index) => <li key={title} className="relative min-w-0 text-center">
               <span className="relative z-10 mx-auto flex h-6 w-6 items-center justify-center rounded-full border border-amber-300/70 bg-[#0d111a] text-[10px] font-black tabular-nums text-amber-200 sm:h-8 sm:w-8 sm:text-xs">{index + 1}</span>
-              {index < milestones.length - 1 && <span className="absolute left-1/2 top-3 h-px w-full bg-amber-400/40 sm:top-4" />}
               <p className="mt-1 text-[8px] font-semibold leading-tight text-slate-200 sm:text-xs">{title}</p>
             </li>)}
           </ol>
@@ -1393,6 +1404,10 @@ function WelcomeLanding() {
 
 function ApplyPage() {
   const { session, signOutEverywhere } = useContext(AppShellContext)
+  const location = useLocation()
+  const requestedTrack = ['Compact Cars', 'Electric Vehicles (EV)', 'Motorbikes (Work & Pay)'].includes(location.state?.fleetTrack)
+    ? location.state.fleetTrack
+    : ''
   const APPLY_DRAFT_KEY = 'ibis-mobility-apply-draft-v3'
   const OAUTH_CONTEXT_KEY = 'ibis-mobility-oauth-ctx'
   const safeDraftFormKeys = [
@@ -1490,23 +1505,27 @@ function ApplyPage() {
   const initialOAuthContext = oauthContextRef.current
   const [licenseGate, setLicenseGate] = useState(initialDraft.licenseGate || '')
   const [guarantorGate, setGuarantorGate] = useState(initialDraft.guarantorGate || '')
-  const [fleetCategory, setFleetCategory] = useState(initialOAuthContext
+  const [fleetCategory, setFleetCategory] = useState(requestedTrack || (initialOAuthContext
     ? (initialOAuthContext.selectedTrack || 'All Fleet')
-    : (initialDraft.fleetCategory || 'All Fleet'))
-  const [programDoor, setProgramDoor] = useState(initialOAuthContext
+    : (initialDraft.fleetCategory || 'All Fleet')))
+  const [programDoor, setProgramDoor] = useState(requestedTrack || (initialOAuthContext
     ? initialOAuthContext.selectedTrack
-    : (initialDraft.programDoor || ''))
+    : (initialDraft.programDoor || '')))
   const [vehicleCondition, setVehicleCondition] = useState(initialOAuthContext?.selectedCondition || initialDraft.vehicleCondition || 'Slightly Used')
-  const [selectedCatalogModel, setSelectedCatalogModel] = useState(initialOAuthContext
-    ? initialOAuthContext.selectedCatalogModel
-    : (initialDraft.selectedCatalogModel || null))
+  const [selectedCatalogModel, setSelectedCatalogModel] = useState(requestedTrack
+    ? null
+    : initialOAuthContext
+      ? initialOAuthContext.selectedCatalogModel
+      : (initialDraft.selectedCatalogModel || null))
   const [catalogExpanded, setCatalogExpanded] = useState(false)
   const [catalogSearch, setCatalogSearch] = useState('')
   const [motorbikeRulesAcknowledged, setMotorbikeRulesAcknowledged] = useState(Boolean(initialDraft.motorbikeRulesAcknowledged))
   const [evChargingReady, setEvChargingReady] = useState(Boolean(initialDraft.evChargingReady))
-  const [guidedStep, setGuidedStep] = useState(initialOAuthContext
-    ? initialOAuthContext.guidedStep
-    : (initialDraft.guidedStep || 1))
+  const [guidedStep, setGuidedStep] = useState(requestedTrack
+    ? 1
+    : initialOAuthContext
+      ? initialOAuthContext.guidedStep
+      : (initialDraft.guidedStep || 1))
   const [form, setForm] = useState({
     full_name: '', email: '', phone_number: '', ghana_card_number: '', gender: '', area_of_residence: '', license_class: '',
     years_experience: '', app_rating: '', preferred_car: ANY_AVAILABLE_VEHICLE, payment_preference: '', deposit_ready: '', portal_pin: '',
@@ -1517,7 +1536,7 @@ function ApplyPage() {
     ...(initialDraft.form && typeof initialDraft.form === 'object' ? initialDraft.form : {})
   })
   const [vehicles, setVehicles] = useState([])
-  const [selectedVehicleId, setSelectedVehicleId] = useState(initialOAuthContext ? '' : (initialDraft.selectedVehicleId || ''))
+  const [selectedVehicleId, setSelectedVehicleId] = useState(requestedTrack || initialOAuthContext ? '' : (initialDraft.selectedVehicleId || ''))
   const [vehiclesLoading, setVehiclesLoading] = useState(true)
   const [vehiclesError, setVehiclesError] = useState('')
   const [ghanaCardPhoto, setGhanaCardPhoto] = useState(null)
