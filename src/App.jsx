@@ -108,7 +108,7 @@ const FLEET_VEHICLE_IMAGES = {
   'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
 }
 
-function FleetVehicleVisual({ name = '', category = '', className = '', compact = false }) {
+function FleetVehicleVisual({ name = '', category = '', className = '', compact = false, large = false }) {
   const vehicleName = String(name || '')
   const normalizedName = vehicleName.toLocaleLowerCase()
   const matchingModel = Object.entries(FLEET_VEHICLE_IMAGES).find(([model]) => (
@@ -122,7 +122,7 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${compact ? 'h-28' : 'h-32'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] p-2 ${className}`}>
+    <div className={`${large ? 'h-44 p-3 sm:h-48' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] ${className}`}>
       <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain" />
     </div>
   )
@@ -4051,7 +4051,7 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
                 <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-amber-200">Chosen Asset &amp; Assignment</h4>
                 <span className="rounded-full border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-slate-300">{vehicleCategory}</span>
               </div>
-              <FleetVehicleVisual name={imageName} category={vehicleCategory} compact className="w-full" />
+              <FleetVehicleVisual name={imageName} category={vehicleCategory} large className="w-full" />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 break-words text-sm font-bold text-white">{selectedVehicleName}</p>
                 <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-100">{assignedVehicle?.condition || driver.vehicle_condition || 'Slightly Used'}</span>
@@ -5066,6 +5066,8 @@ function DealerPage() {
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [drivers, setDrivers] = useState([])
+  const [vehicles, setVehicles] = useState([])
+  const [assignmentSelections, setAssignmentSelections] = useState({})
   const [loading, setLoading] = useState(false)
   const [selected, setSelected] = useState(null)
 
@@ -5086,15 +5088,23 @@ function DealerPage() {
     const { data, error: verifyError } = await supabase.rpc('verify_dealer_showcase_pin', { p_pin: candidate })
     if (verifyError) throw verifyError
     if (!data?.ok) throw new Error(data?.error || 'Dealer Showcase verification failed.')
-    return Array.isArray(data?.drivers)
-      ? data.drivers.map((driver) => ({
+    const { data: inventory, error: inventoryError } = await supabase
+      .from('available_vehicles')
+      .select('id, car_model, car_year, transmission, initial_deposit, driver_weekly_rate, driver_monthly_rate, contract_duration_months, photo_url, vehicle_category, condition, specs_summary, approval_status, owner_type')
+      .order('car_model', { ascending: true })
+    if (inventoryError) throw new Error(`Approved fleet inventory could not be loaded: ${inventoryError.message}`)
+    return {
+      drivers: Array.isArray(data?.drivers)
+        ? data.drivers.map((driver) => ({
           ...driver,
           display_name: driver?.display_name || 'Verified Driver',
           assigned_vehicle: driver?.assigned_vehicle || 'Any Available Fleet Vehicle',
           vehicle_category: driver?.vehicle_category || 'Compact Car',
           vehicle_condition: driver?.vehicle_condition
         }))
-      : []
+        : [],
+      vehicles: Array.isArray(inventory) ? inventory : []
+    }
   }
 
   async function unlock(event) {
@@ -5103,7 +5113,9 @@ function DealerPage() {
     setLoading(true)
     setError('')
     try {
-      setDrivers(await verifyPin(pin))
+      const showcase = await verifyPin(pin)
+      setDrivers(showcase.drivers)
+      setVehicles(showcase.vehicles)
       setUnlocked(true)
       setPin('')
     } catch (verifyError) {
@@ -5111,6 +5123,19 @@ function DealerPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  function startPlacementAgreement(driver, vehicle) {
+    setSelected(vehicle ? {
+      ...driver,
+      assigned_vehicle: vehicleSummary(vehicle),
+      weekly_rate: vehicle.driver_weekly_rate,
+      monthly_rate: vehicle.driver_monthly_rate,
+      initial_deposit: vehicle.initial_deposit,
+      contract_duration_months: vehicle.contract_duration_months,
+      vehicle_condition: vehicle.condition,
+      agreement_vehicle_id: vehicle.id
+    } : driver)
   }
 
   if (!unlocked) return (
@@ -5136,28 +5161,109 @@ function DealerPage() {
   return (
     <Shell title="Asset Management">
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <section className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4"><div className="flex items-center gap-2 font-semibold text-green-900"><ShieldCheck size={19} />Verified drivers only</div></section>
+        <section className="mb-6 flex flex-col gap-3 rounded-xl border border-slate-700 bg-[#0d111a]/90 p-3 text-slate-100 shadow-lg sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm font-bold text-emerald-200"><ShieldCheck size={17} aria-hidden="true" />Verified drivers only</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/5 px-3 py-2 text-xs font-semibold text-emerald-100"><span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 tabular-nums">{drivers.length}</span>Verified Operators</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-xs font-semibold text-amber-100"><span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 tabular-nums">{vehicles.length}</span>Approved Fleet Units</span>
+            <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => navigate('/admin')}><ArrowLeft size={16} aria-hidden="true" />Return to Operations</button>
+          </div>
+        </section>
         {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
-        {loading ? <p className="py-12 text-center text-slate-300">Verifying Dealer Showcase access…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="gold-rim rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/20">
-          <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-200"><UserRound /></div><div className="min-w-0"><h2 className="break-words text-lg font-bold text-white">{driver.display_name}</h2><p className="text-sm text-slate-300">{driver.masked_phone}</p></div></div><span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-200">Verified</span></div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><Info label="Ghana Card (masked)" value={driver.masked_ghana_card} /><Info label="Area of Residence" value={driver.area_of_residence} /><Info label="DVLA License Class" value={driver.license_class} /><Info label="Platform Rating" value={driver.app_rating} /><Info label="Years Experience" value={driver.years_experience} /><Info label="Preferred Remittance" value={driver.payment_preference} /><Info label="Deposit Readiness" value={driver.deposit_ready} /></dl>
-          <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"><BadgeCheck size={14} />2 Credible Guarantors Verified</span><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{driver.deposit_ready}</span></div>
-          <div className="gold-rim mt-4 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Vehicle Match</p><p className="mt-1 font-bold text-white">{driver.assigned_vehicle || 'Any Available Compact Vehicle'}</p></div>
-          <VehicleSpecStrip
-            deposit={driver.initial_deposit}
-            weeklyRate={driver.weekly_rate}
-            monthlyRate={driver.monthly_rate}
-            term={driver.contract_duration_months}
-            condition={driver.vehicle_condition}
-          />
-          <VehicleTrustBullets />
-          <button className={`${buttonClass} gold-rim mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
-        </article>)}</div> : <p className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-8 text-center text-slate-300">No verified drivers are currently available.</p>}
-        <div className="mt-8 flex justify-center"><button type="button" className={secondaryButtonClass} onClick={() => navigate('/admin')}><ArrowLeft size={16} />Return to Operations</button></div>
+        <section aria-labelledby="dealer-operators-title">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Placement Pipeline</p>
+              <h2 id="dealer-operators-title" className="mt-1 text-lg font-black uppercase tracking-wide text-white">Verified Operators Ready for Placement</h2>
+            </div>
+            <span className="text-xs text-slate-400">{drivers.length} verified {drivers.length === 1 ? 'operator' : 'operators'}</span>
+          </div>
+          {drivers.length ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{drivers.map((driver) => <article key={driver.id} className="gold-rim min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/20 sm:p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <DealerPortrait driver={driver} />
+              <div className="min-w-0 flex-1">
+                <h3 className="break-words text-lg font-bold text-white">{driver.display_name}</h3>
+                <p className="mt-1 break-words text-xs text-slate-400">{driver.area_of_residence || 'Zone not provided'}{driver.license_class ? ` · Class ${driver.license_class}` : ''}</p>
+              </div>
+              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-200"><BadgeCheck size={13} className="mr-1 inline" aria-hidden="true" />Verified</span>
+            </div>
+            <dl className="mt-5 grid grid-cols-2 gap-3">
+              <div className="min-w-0 rounded-lg border border-slate-700 bg-[#080E1E] p-3"><dt className="text-[11px] font-medium text-slate-400">DVLA License Class</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-100">{driver.license_class || '—'}</dd></div>
+              <div className="min-w-0 rounded-lg border border-slate-700 bg-[#080E1E] p-3"><dt className="text-[11px] font-medium text-slate-400">Rating</dt><dd className="mt-1 text-sm font-semibold tabular-nums text-amber-200">{driver.app_rating ?? '—'}{driver.app_rating != null && <span className="ml-1 text-amber-300" aria-label="stars">★</span>}</dd></div>
+              <div className="min-w-0 rounded-lg border border-slate-700 bg-[#080E1E] p-3"><dt className="text-[11px] font-medium text-slate-400">Experience</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-100">{driver.years_experience == null ? '—' : `${driver.years_experience} years`}</dd></div>
+              <div className="min-w-0 rounded-lg border border-slate-700 bg-[#080E1E] p-3"><dt className="text-[11px] font-medium text-slate-400">Deposit Readiness</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-100">{driver.deposit_ready || '—'}</dd></div>
+            </dl>
+            <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/5 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-200">Preferred Asset</p>
+              <p className="mt-1 break-words text-sm font-bold text-white">{driver.assigned_vehicle || driver.preferred_vehicle || 'Any Available Fleet Vehicle'}</p>
+            </div>
+            <button type="button" className={`${buttonClass} gold-rim mt-4 w-full px-3 text-sm`} onClick={() => startPlacementAgreement(driver)}><span>Select Driver &amp; Sign Placement Agreement</span><ChevronRight size={17} aria-hidden="true" /></button>
+          </article>)}</div> : <p className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-8 text-center text-slate-300">No verified drivers are currently available.</p>}
+        </section>
+        <section aria-labelledby="dealer-inventory-title" className="mt-9">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Live Available Inventory</p>
+              <h2 id="dealer-inventory-title" className="mt-1 text-lg font-black uppercase tracking-wide text-white">Approved Fleet Inventory on Lot</h2>
+            </div>
+            <span className="text-xs text-slate-400">{vehicles.length} approved {vehicles.length === 1 ? 'unit' : 'units'}</span>
+          </div>
+          {vehicles.length ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{vehicles.map((vehicle) => {
+            const selectedDriverId = assignmentSelections[String(vehicle.id)] || ''
+            const selectedDriver = drivers.find((driver) => String(driver.id) === selectedDriverId)
+            return <article key={vehicle.id} className="gold-rim min-w-0 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-2xl shadow-black/20">
+              <FleetVehicleVisual name={`${vehicle.car_model || 'Fleet Vehicle'} ${vehicle.car_year || ''}`} category={vehicle.vehicle_category} large className="w-full rounded-none border-x-0 border-t-0" />
+              <div className="p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h3 className="min-w-0 break-words font-bold text-white">{vehicle.car_model || 'Fleet Vehicle'} {vehicle.car_year || ''}</h3>
+                  <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-200">Approved · Available</span>
+                </div>
+                {vehicle.specs_summary && <p className="mt-2 break-words text-xs leading-relaxed text-slate-300">{vehicle.specs_summary}</p>}
+                <VehicleSpecStrip
+                  deposit={vehicle.initial_deposit}
+                  weeklyRate={vehicle.driver_weekly_rate}
+                  monthlyRate={vehicle.driver_monthly_rate}
+                  term={vehicle.contract_duration_months}
+                  condition={vehicle.condition}
+                />
+                <label className="mt-4 block text-sm font-semibold text-slate-200">
+                  <span>Select verified operator</span>
+                  <select
+                    className={`${inputClass} mt-1.5`}
+                    aria-label={`Select verified operator for ${vehicleSummary(vehicle)}`}
+                    value={selectedDriverId}
+                    onChange={(event) => setAssignmentSelections((current) => ({ ...current, [String(vehicle.id)]: event.target.value }))}
+                  >
+                    <option value="">Choose an operator</option>
+                    {drivers.map((driver) => <option key={driver.id} value={String(driver.id)}>{driver.display_name} · {driver.area_of_residence || 'Zone not provided'}</option>)}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className={`${buttonClass} mt-3 w-full`}
+                  disabled={!selectedDriver}
+                  onClick={() => selectedDriver && startPlacementAgreement(selectedDriver, vehicle)}
+                >
+                  <span>Assign Verified Operator</span><ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          })}</div> : <p className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-8 text-center text-slate-300">No approved fleet units are currently available on the lot.</p>}
+        </section>
       </main>
-      {selected && <AgreementModal driver={selected} onClose={() => setSelected(null)} />}
+      {selected && <AgreementModal key={`${selected.id}:${selected.agreement_vehicle_id || selected.selected_vehicle_id || ''}`} driver={selected} onClose={() => setSelected(null)} />}
     </Shell>
   )
+}
+
+function DealerPortrait({ driver }) {
+  const [failed, setFailed] = useState(false)
+  const photoUrl = driver.profile_photo_url || driver.avatar_url || ''
+  return <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-amber-400/70 bg-slate-900 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.12)]">
+    {photoUrl && !failed
+      ? <img className="h-full w-full object-cover" src={photoUrl} alt={`${driver.display_name} portrait`} onError={() => setFailed(true)} />
+      : <UserRound size={25} aria-hidden="true" />}
+  </div>
 }
 
 function Info({ label, value }) {
