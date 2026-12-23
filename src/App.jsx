@@ -402,6 +402,45 @@ function VehicleThumbnail({ photoUrl, alt, className = '' }) {
   )
 }
 
+function VehicleSpecStrip({ deposit, weeklyRate, monthlyRate, term, condition }) {
+  const hasValue = (value) => value !== null && value !== undefined && value !== ''
+  const metrics = [
+    { label: 'Deposit', value: hasValue(deposit) ? `GHS ${money(deposit)}` : '—' },
+    {
+      label: 'Weekly Rate',
+      value: hasValue(weeklyRate) ? `GHS ${money(weeklyRate)}` : '—',
+      detail: hasValue(monthlyRate) ? `GHS ${money(monthlyRate)}/mo` : ''
+    },
+    { label: 'Term', value: hasValue(term) ? `${term} Months` : '—' },
+    { label: 'Condition', value: hasValue(condition) ? condition : '—' }
+  ]
+
+  return (
+    <dl aria-label="Vehicle specifications" className="mt-4 grid w-full grid-cols-4 gap-1">
+      {metrics.map(({ label, value, detail }) => (
+        <div key={label} className="min-w-0 overflow-hidden rounded-lg border border-amber-400/20 bg-black/20 px-1 py-2 text-center">
+          <dt className="truncate text-[8px] font-bold uppercase tracking-wide text-amber-200">{label}</dt>
+          <dd className="mt-1 truncate text-[9px] font-black tabular-nums text-white" title={value}>{value}</dd>
+          {detail && <dd className="truncate text-[8px] font-semibold tabular-nums text-amber-200" title={detail}>{detail}</dd>}
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function VehicleTrustBullets() {
+  return (
+    <ul className="mt-4 grid w-full gap-1.5 text-[9px] font-semibold leading-tight text-amber-100 sm:text-[11px]">
+      {['GPS Perimeter Shield', 'Scheduled Maintenance', 'Rent-to-Own Ownership'].map((feature) => (
+        <li key={feature} className="flex items-center gap-1.5 whitespace-nowrap">
+          <Check size={12} className="shrink-0 text-amber-300" aria-hidden="true" />
+          <span>{feature}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Field({ label, children, icon: Icon, labelClassName = 'text-slateink' }) {
   return <label className={`block text-sm font-semibold ${labelClassName}`}><span className="flex items-center gap-2">{Icon && <Icon aria-hidden="true" size={16} className="text-amberfleet" />}{label}</span><div className="mt-1.5">{children}</div></label>
 }
@@ -1054,7 +1093,7 @@ function WelcomeLanding() {
   return (
     <Shell title="Executive Ownership">
       <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-4 sm:px-6 sm:py-6">
-        <section className="welcome-hero rounded-2xl border border-amber-400/20 p-4 text-center shadow-2xl sm:p-6">
+        <section className="welcome-hero gold-rim rounded-2xl border border-amber-400/20 p-4 text-center shadow-2xl sm:p-6">
           <div className="welcome-orbit mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-1 ring-amber-400/40 shadow-[0_0_28px_rgba(245,158,11,0.2)] sm:h-20 sm:w-20">
             <IbisLogo className="h-14 w-14 justify-center sm:h-[68px] sm:w-[68px]" emblemOnly />
           </div>
@@ -1063,21 +1102,21 @@ function WelcomeLanding() {
           </h1>
           <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
           <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-2">
-            <Link className="inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
+            <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 px-1.5 py-2 text-[9px] font-semibold text-amber-100 hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
             <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-600 px-1.5 py-2 text-[9px] font-semibold text-slate-100 hover:border-amber-400/50 sm:px-3 sm:text-xs" to="/driver-portal">Driver Portal</Link>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-400/20 p-3 sm:p-4">
+        <section className="gold-rim rounded-2xl border border-amber-400/20 p-3 sm:p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Live Fleet Tracks</h2>
             {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
           </div>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-3 sm:gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {fleetTracks.map(({ key, label, category, baseline, Icon }) => {
               const rate = liveRates[category]
-              return <article key={key} className="min-w-0 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-2 sm:p-3">
+              return <article key={key} className="gold-rim min-w-0 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-2 sm:p-3">
                 <div className="flex items-center gap-1.5 text-amber-300">
                   <Icon size={16} className="shrink-0 sm:h-[18px] sm:w-[18px]" />
                   <h3 className="truncate text-[10px] font-bold text-slate-100 sm:text-sm">{label}</h3>
@@ -1806,20 +1845,20 @@ function ApplyPage() {
             {[['1', 'Asset & Track', 'apply-step-1'], ['2', 'Identity & DVLA KYC', 'apply-step-2'], ['3', 'Two Credible Guarantors', 'apply-step-3']].map(([step, label, target]) => {
                 const stepNumber = Number(step)
                 const active = guidedStep === stepNumber
-                return <button key={step} type="button" onClick={() => { setGuidedStep(stepNumber); document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className={`rounded-xl border px-2 py-3 text-center text-xs font-bold leading-relaxed sm:text-sm ${active ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 bg-slate-900/80 text-slate-300'}`}>
+                return <button key={step} type="button" onClick={() => { setGuidedStep(stepNumber); document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className={`rounded-xl border px-2 py-3 text-center text-xs font-bold leading-relaxed sm:text-sm ${active ? 'gold-rim border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 bg-slate-900/80 text-slate-300'}`}>
                   <span className="block">{step}</span><span className="mt-1 block">{label}</span>
                 </button>
               })}
             </nav>
             {guidedStep === 1 && (
-            <section id="apply-step-1" className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
+            <section id="apply-step-1" className="gold-rim rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-4 shadow-xl shadow-slate-900/15 sm:p-6">
               <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">Step 1: Select Vehicle &amp; Condition</p>
                 <h1 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl">Choose Your Preferred Work &amp; Pay Vehicle</h1>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-300">Condition:</span>
-                {FLEET_CONDITIONS.map((condition) => <button key={condition} type="button" aria-pressed={vehicleCondition === condition} onClick={() => { setVehicleCondition(condition); setSelectedCatalogModel((current) => current ? { ...current, condition } : current) }} className={`rounded-lg px-4 py-2 text-sm transition ${vehicleCondition === condition ? 'bg-amber-400 text-slate-950 font-bold shadow-md' : 'border border-slate-600 bg-slate-800/90 text-slate-100 hover:border-amber-400/60'}`}>{condition}</button>)}
+                {FLEET_CONDITIONS.map((condition) => <button key={condition} type="button" aria-pressed={vehicleCondition === condition} onClick={() => { setVehicleCondition(condition); setSelectedCatalogModel((current) => current ? { ...current, condition } : current) }} className={`rounded-lg px-4 py-2 text-sm transition ${vehicleCondition === condition ? 'gold-rim bg-amber-400 text-slate-950 font-bold shadow-md' : 'border border-slate-600 bg-slate-800/90 text-slate-100 hover:border-amber-400/60'}`}>{condition}</button>)}
               </div>
               {vehiclesLoading && <p className="mt-4 text-sm text-slate-300" role="status">Loading available vehicles…</p>}
               {vehiclesError && <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100" role="status">{vehiclesError}</p>}
@@ -1833,38 +1872,31 @@ function ApplyPage() {
                         key={vehicle.id}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={`Choose ${summary}`}
-                        className={`relative flex h-full w-full flex-col rounded-2xl border p-4 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700/80 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
+                        aria-label={`Select ${summary}`}
+                        className={`gold-rim relative flex h-full w-full flex-col rounded-2xl border p-4 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${selected ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700/80 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
                         onClick={() => chooseVehicle(vehicle)}
                       >
                         {selected && <span className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
                         {vehicle.photo_url
-                          ? <>
-                              <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
-                              <div className="mt-4 flex items-start justify-between gap-3">
-                                <h2 className="min-w-0 pr-1 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
-                                <div className="flex shrink-0 flex-col items-end gap-1"><span className="whitespace-nowrap rounded-full bg-cyan-400/15 px-2.5 py-1 text-xs font-bold text-cyan-100">{vehicle.vehicle_category || 'Compact Car'}</span><span className="whitespace-nowrap rounded-full bg-slate-700 px-2.5 py-1 text-xs font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
-                              </div>
-                              {vehicle.specs_summary && <p className="mt-3 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
-                              {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="mt-3 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
-                              <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week</p>
-                              <p className="text-sm leading-relaxed text-slate-200">(GHS {money(vehicle.driver_monthly_rate)} / Month)</p>
-                              <p className="mt-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
-                              {vehicle.insurance_tracker_terms && <p className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-sm leading-relaxed text-amber-100"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
-                            </>
-                          : <div className="grid w-full grid-cols-[56px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[64px_minmax(0,1fr)]">
-                              <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300 sm:h-16 sm:w-16"><CarFront size={30} aria-hidden="true" /></span>
-                              <div className="min-w-0">
-                                <div className="flex items-start justify-between gap-3">
-                                  <h2 className="min-w-0 pr-1 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
-                                  <div className="flex shrink-0 flex-col items-end gap-1"><span className="whitespace-nowrap rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950">{vehicle.vehicle_category || 'Compact Car'}</span><span className="whitespace-nowrap rounded-full bg-slate-700 px-2.5 py-1 text-xs font-bold text-slate-100">{vehicle.condition || 'Slightly Used'}</span></div>
-                                </div>
-                              </div>
-                              {vehicle.specs_summary && <p className="col-span-2 mt-1 text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
-                              {vehicle.initial_deposit !== null && vehicle.initial_deposit !== undefined && vehicle.initial_deposit !== '' && <p className="col-span-2 text-sm leading-relaxed text-slate-200">Initial Deposit: GHS {money(vehicle.initial_deposit)}</p>}
-                              <p className="col-span-2 text-sm font-semibold leading-relaxed text-amber-300">All-In Rate: GHS {money(vehicle.driver_weekly_rate)} / Week · GHS {money(vehicle.driver_monthly_rate)} / Month</p>
-                              <p className="col-span-2 text-sm leading-relaxed text-slate-300">Contract: {vehicle.contract_duration_months} Months</p>
-                            </div>}
+                          ? <VehicleThumbnail photoUrl={vehicle.photo_url} alt={`${vehicle.car_model} ${vehicle.car_year}`} className="aspect-[4/3] w-full" />
+                          : <span className="flex aspect-[4/3] w-full items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/5 text-amber-300"><CarFront size={40} aria-hidden="true" /></span>}
+                        <div className="mt-4 flex w-full min-w-0 items-start justify-between gap-3">
+                          <h2 className="min-w-0 break-words pr-1 text-base font-bold leading-relaxed sm:text-lg">{summary}</h2>
+                          <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-100">{vehicle.vehicle_category || 'Compact Car'}</span>
+                        </div>
+                        <VehicleSpecStrip
+                          deposit={vehicle.initial_deposit}
+                          weeklyRate={vehicle.driver_weekly_rate}
+                          monthlyRate={vehicle.driver_monthly_rate}
+                          term={vehicle.contract_duration_months}
+                          condition={vehicle.condition}
+                        />
+                        {vehicle.specs_summary && <p className="mt-3 w-full text-sm leading-relaxed text-slate-200">{vehicle.specs_summary}</p>}
+                        {vehicle.insurance_tracker_terms && <p className="mt-2 w-full rounded-lg border border-amber-500/20 bg-amber-500/5 p-2 text-sm leading-relaxed text-amber-100"><span className="font-semibold text-amber-300">Insurance &amp; GPS:</span> {vehicle.insurance_tracker_terms}</p>}
+                        <VehicleTrustBullets />
+                        <span className="gold-rim mt-4 inline-flex min-h-10 items-center justify-center gap-1.5 self-start rounded-lg border border-amber-200/50 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 px-4 py-2 text-[11px] font-extrabold text-slate-950">
+                          Select Vehicle <ChevronRight size={14} aria-hidden="true" />
+                        </span>
                       </button>
                     )
                   })}
@@ -4815,7 +4847,7 @@ function DealerPage() {
           display_name: driver?.display_name || 'Verified Driver',
           assigned_vehicle: driver?.assigned_vehicle || 'Any Available Fleet Vehicle',
           vehicle_category: driver?.vehicle_category || 'Compact Car',
-          vehicle_condition: driver?.vehicle_condition || 'Slightly Used'
+          vehicle_condition: driver?.vehicle_condition
         }))
       : []
   }
@@ -4861,12 +4893,20 @@ function DealerPage() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <section className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4"><div className="flex items-center gap-2 font-semibold text-green-900"><ShieldCheck size={19} />Verified drivers only</div></section>
         {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
-        {loading ? <p className="py-12 text-center text-slate-300">Verifying Dealer Showcase access…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/20">
+        {loading ? <p className="py-12 text-center text-slate-300">Verifying Dealer Showcase access…</p> : drivers.length ? <div className="grid gap-4 md:grid-cols-2">{drivers.map((driver) => <article key={driver.id} className="gold-rim rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/20">
           <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-200"><UserRound /></div><div className="min-w-0"><h2 className="break-words text-lg font-bold text-white">{driver.display_name}</h2><p className="text-sm text-slate-300">{driver.masked_phone}</p></div></div><span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-200">Verified</span></div>
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><Info label="Ghana Card (masked)" value={driver.masked_ghana_card} /><Info label="Area of Residence" value={driver.area_of_residence} /><Info label="DVLA License Class" value={driver.license_class} /><Info label="Platform Rating" value={driver.app_rating} /><Info label="Years Experience" value={driver.years_experience} /><Info label="Preferred Remittance" value={driver.payment_preference} /><Info label="Deposit Readiness" value={driver.deposit_ready} /></dl>
-          <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Vehicle Match</p><p className="mt-1 font-bold text-white">{driver.assigned_vehicle || 'Any Available Compact Vehicle'}</p>{driver.weekly_rate != null && <p className="mt-1 text-sm text-slate-300">All-in: GHS {money(driver.weekly_rate)} / Week{driver.monthly_rate != null ? ` · GHS ${money(driver.monthly_rate)} / Month` : ''}</p>}</div>
           <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900"><BadgeCheck size={14} />2 Credible Guarantors Verified</span><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{driver.deposit_ready}</span></div>
-          <button className={`${buttonClass} mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
+          <div className="gold-rim mt-4 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Vehicle Match</p><p className="mt-1 font-bold text-white">{driver.assigned_vehicle || 'Any Available Compact Vehicle'}</p></div>
+          <VehicleSpecStrip
+            deposit={driver.initial_deposit}
+            weeklyRate={driver.weekly_rate}
+            monthlyRate={driver.monthly_rate}
+            term={driver.contract_duration_months}
+            condition={driver.vehicle_condition}
+          />
+          <VehicleTrustBullets />
+          <button className={`${buttonClass} gold-rim mt-5 w-full sm:w-auto`} onClick={() => setSelected(driver)}>Select Driver &amp; Sign Placement Agreement</button>
         </article>)}</div> : <p className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-8 text-center text-slate-300">No verified drivers are currently available.</p>}
         <div className="mt-8 flex justify-center"><button type="button" className={secondaryButtonClass} onClick={() => navigate('/admin')}><ArrowLeft size={16} />Return to Operations</button></div>
       </main>
