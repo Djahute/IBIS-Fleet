@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
+import { defaultCountries, FlagImage, parseCountry, usePhoneInput } from 'react-international-phone'
 import {
-  ArrowLeft, BadgeCheck, Bike, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
+  ArrowLeft, BadgeCheck, Bike, Calendar, CalendarDays, Camera, CarFront, Check, ChevronDown, ChevronRight,
   CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, Mail, MapPin, Phone, Plus, RefreshCw,
   ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
@@ -32,20 +33,28 @@ const DIASPORA_COUNTRIES = {
   'Australia (+61)': { dial: '+61', postal: 'State & Postcode', phone: '+61 412 345 678', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and custody documents.' },
   'Other Overseas Country': { dial: '+', postal: 'Postal / ZIP Code & City', phone: '+<country code> ...', note: 'Remote digital sign-off is accepted; the Ghana caretaker must hold DVLA Form C and inspection authority.' }
 }
-const INTERNATIONAL_PHONE_PREFIX_OPTIONS = [
-  { value: 'uk', dialCode: '+44', country: 'United Kingdom (+44)', label: '🇬🇧 +44' },
-  { value: 'us', dialCode: '+1', country: 'United States (+1)', label: '🇺🇸 +1' },
-  { value: 'ca', dialCode: '+1', country: 'Canada (+1)', label: '🇨🇦 +1' },
-  { value: 'de', dialCode: '+49', country: 'Germany (+49)', label: '🇩🇪 +49' },
-  { value: 'nl', dialCode: '+31', country: 'Netherlands (+31)', label: '🇳🇱 +31' },
-  { value: 'it', dialCode: '+39', country: 'Italy (+39)', label: '🇮🇹 +39' },
-  { value: 'fr', dialCode: '+33', country: 'France (+33)', label: '🇫🇷 +33' },
-  { value: 'ae', dialCode: '+971', country: 'United Arab Emirates (+971)', label: '🇦🇪 +971' },
-  { value: 'za', dialCode: '+27', country: 'South Africa (+27)', label: '🇿🇦 +27' },
-  { value: 'ng', dialCode: '+234', country: 'Nigeria (+234)', label: '🇳🇬 +234' },
-  { value: 'gh', dialCode: '+233', country: '', label: '🇬🇭 +233' },
-  { value: 'other', dialCode: '', country: '', label: '🌐 +' }
-]
+const PREFERRED_PHONE_COUNTRIES = ['gh', 'gb', 'us', 'ca', 'de']
+const PHONE_COUNTRY_DATA = defaultCountries.map((country) => {
+  if (country[1] === 'gh') {
+    return [country[0], country[1], country[2], { default: '.. ... ....', '/^0/': '... ... ....' }]
+  }
+  if (country[1] === 'gb' && typeof country[3] === 'string') {
+    return [country[0], country[1], country[2], { default: country[3], '/^0/': `.${country[3]}` }]
+  }
+  return country
+})
+const SEARCHABLE_PHONE_COUNTRIES = PHONE_COUNTRY_DATA
+  .map(parseCountry)
+  .sort((left, right) => {
+    const leftPriority = PREFERRED_PHONE_COUNTRIES.indexOf(left.iso2)
+    const rightPriority = PREFERRED_PHONE_COUNTRIES.indexOf(right.iso2)
+    if (leftPriority !== -1 || rightPriority !== -1) {
+      if (leftPriority === -1) return 1
+      if (rightPriority === -1) return -1
+      if (leftPriority !== rightPriority) return leftPriority - rightPriority
+    }
+    return left.name.localeCompare(right.name)
+  })
 const licenseClasses = ['Class B', 'Class C', 'Class D', 'Class E', 'Class F']
 const paymentChoices = ['Daily', 'Weekly', 'Monthly']
 const locations = GREATER_ACCRA_LOCATIONS
@@ -555,79 +564,212 @@ function ghanaPhoneE164(phone) {
   return national ? `+233${national}` : ''
 }
 
-function internationalPhoneE164(dialCode, phone) {
-  const dialDigits = String(dialCode || '').replace(/\D/g, '')
-  if (!dialDigits) return ''
-  let nationalDigits = String(phone || '').replace(/\D/g, '')
-  if (String(phone || '').trim().startsWith('+') && nationalDigits.startsWith(dialDigits)) {
-    nationalDigits = nationalDigits.slice(dialDigits.length)
+function phoneCountryFromNumber(value, preferredCountry = '') {
+  const raw = String(value || '').trim()
+  if (!raw.startsWith('+')) return null
+  const digits = raw.replace(/\D/g, '')
+  return SEARCHABLE_PHONE_COUNTRIES.reduce((match, country) => {
+    if (!digits.startsWith(country.dialCode)) return match
+    return !match
+      || country.dialCode.length > match.dialCode.length
+      || (country.dialCode.length === match.dialCode.length && country.iso2 === preferredCountry)
+      ? country
+      : match
+  }, null)
+}
+
+function phoneNationalDigits(value, defaultCountry = 'gh') {
+  const raw = String(value || '').trim()
+  let digits = raw.replace(/\D/g, '')
+  let countryIso2 = defaultCountry
+  if (!digits) return ''
+  if (raw.startsWith('+')) {
+    const country = phoneCountryFromNumber(raw, defaultCountry)
+    if (country) {
+      digits = digits.slice(country.dialCode.length)
+      countryIso2 = country.iso2
+    }
+  } else {
+    const country = SEARCHABLE_PHONE_COUNTRIES.find((item) => item.iso2 === defaultCountry)
+    if (country && digits.startsWith(country.dialCode)) digits = digits.slice(country.dialCode.length)
   }
-  if (nationalDigits.startsWith('0')) nationalDigits = nationalDigits.slice(1)
-  return nationalDigits ? `+${dialDigits}${nationalDigits}` : ''
+  return digits.startsWith('0') && countryIso2 !== 'it' ? digits.slice(1) : digits
 }
 
-function normalizedInternationalDialCode(value) {
-  const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '')
-  return digits ? `+${digits.slice(0, 3)}` : ''
+function normalizePhoneInputValue(value, defaultCountry = 'gh') {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  const country = (raw.startsWith('+') && phoneCountryFromNumber(raw, defaultCountry))
+    || SEARCHABLE_PHONE_COUNTRIES.find((item) => item.iso2 === defaultCountry)
+    || SEARCHABLE_PHONE_COUNTRIES.find((item) => item.iso2 === 'gh')
+  const national = phoneNationalDigits(raw, country.iso2)
+  return national ? `+${country.dialCode}${national}` : ''
 }
 
-function internationalPhoneDialCode(prefixOption, otherDialCode) {
-  if (prefixOption === 'other') return otherDialCode
-  return INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((option) => option.value === prefixOption)?.dialCode || ''
+function phoneValueForCountry(value, countryIso2) {
+  const country = SEARCHABLE_PHONE_COUNTRIES.find((item) => item.iso2 === countryIso2)
+  if (!country) return ''
+  const national = phoneNationalDigits(value, countryIso2)
+  return national ? `+${country.dialCode}${national}` : ''
 }
 
-function GhanaPhoneField({ label, value, onChange, required = false, placeholder = '24 123 4567', compact = false }) {
-  return <Field label={label}>
-    <div className="flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
-      <span className={`inline-flex shrink-0 items-center rounded-l-xl border border-slate-700 border-r-0 bg-[#080E1E] px-3 text-sm font-bold text-emerald-200 ${compact ? 'h-11' : ''}`}>🇬🇭 +233</span>
-      <input
-        className={`min-w-0 flex-1 rounded-r-xl border border-slate-700 border-l-0 bg-[#080E1E] px-3 py-3 text-white shadow-inner outline-none transition placeholder:text-slate-500 focus:border-amber-500 ${compact ? 'h-11 !py-2' : ''}`}
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
-        value={ghanaNationalPhoneNumber(value)}
-        onChange={(event) => onChange(ghanaPhoneE164(event.target.value))}
-        placeholder={placeholder}
-        required={required}
-      />
+function phoneCountryForResidence(residence) {
+  const name = String(residence || '').replace(/\s*\(\+\d+\)\s*$/, '').trim().toLowerCase()
+  return SEARCHABLE_PHONE_COUNTRIES.find((country) => country.name.toLowerCase() === name)?.iso2 || ''
+}
+
+function SearchablePhoneInput({ label, value, onChange, defaultCountry = 'gh', required = false, compact = false }) {
+  const inputId = useId()
+  const dropdownId = `${inputId}-countries`
+  const containerRef = useRef(null)
+  const selectorRef = useRef(null)
+  const searchRef = useRef(null)
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [preferredCountry, setPreferredCountry] = useState(defaultCountry)
+  const normalizedValue = normalizePhoneInputValue(value, preferredCountry)
+  const {
+    inputValue,
+    country,
+    setCountry,
+    handlePhoneValueChange,
+    inputRef
+  } = usePhoneInput({
+    defaultCountry,
+    countries: PHONE_COUNTRY_DATA,
+    value: normalizedValue,
+    disableDialCodeAndPrefix: true,
+    disableDialCodePrefill: true,
+    onChange: ({ phone, country: selectedCountry }) => {
+      setPreferredCountry(selectedCountry.iso2)
+      onChange(normalizePhoneInputValue(phone, selectedCountry.iso2))
+    }
+  })
+
+  useEffect(() => setPreferredCountry(defaultCountry), [defaultCountry])
+
+  useEffect(() => {
+    if (dropdownOpen) searchRef.current?.focus()
+  }, [dropdownOpen])
+
+  useEffect(() => {
+    if (!dropdownOpen) return undefined
+    function closeOnOutsidePointer(event) {
+      if (!containerRef.current?.contains(event.target)) setDropdownOpen(false)
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') {
+        setDropdownOpen(false)
+        selectorRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [dropdownOpen])
+
+  const query = search.trim().toLowerCase()
+  const filteredCountries = SEARCHABLE_PHONE_COUNTRIES.filter((option) => (
+    !query
+    || option.name.toLowerCase().includes(query)
+    || `+${option.dialCode}`.includes(query)
+    || option.dialCode.startsWith(query.replace(/^\+/, ''))
+  ))
+  const selectedCountry = SEARCHABLE_PHONE_COUNTRIES.find((option) => option.iso2 === country.iso2) || SEARCHABLE_PHONE_COUNTRIES[0]
+  const heightClass = compact ? 'h-11' : 'h-12'
+
+  function chooseCountry(nextCountry) {
+    setPreferredCountry(nextCountry.iso2)
+    setCountry(nextCountry.iso2, { focusOnInput: false })
+    onChange(phoneValueForCountry(inputValue, nextCountry.iso2))
+    setDropdownOpen(false)
+    setSearch('')
+  }
+
+  return (
+    <div className="min-w-0 text-sm font-semibold text-slateink">
+      <label className="block" htmlFor={inputId}>{label}</label>
+      <div ref={containerRef} className="relative mt-1.5 flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
+        <button
+          ref={selectorRef}
+          type="button"
+          className={`inline-flex ${heightClass} shrink-0 items-center gap-2 rounded-l-xl border border-slate-700 border-r-0 bg-[#0d111a] px-3 text-xs font-bold text-amber-100 hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40`}
+          aria-label={`Select country, ${selectedCountry.name} +${selectedCountry.dialCode}`}
+          aria-haspopup="listbox"
+          aria-expanded={dropdownOpen}
+          aria-controls={dropdownId}
+          onClick={() => setDropdownOpen((open) => !open)}
+        >
+          <FlagImage iso2={selectedCountry.iso2} size={20} className="shrink-0 rounded-sm" aria-hidden="true" />
+          <span>+{selectedCountry.dialCode}</span>
+          <ChevronDown size={13} className={`shrink-0 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <input
+          id={inputId}
+          ref={inputRef}
+          className={`min-w-0 flex-1 rounded-r-xl border border-slate-700 border-l-0 bg-[#080E1E] px-3 text-white shadow-inner outline-none transition placeholder:text-slate-500 focus:border-amber-500 ${heightClass} ${compact ? '!py-2' : 'py-3'}`}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={inputValue}
+          onChange={handlePhoneValueChange}
+          placeholder={selectedCountry.iso2 === 'gh' ? '24 123 4567' : 'Phone number'}
+          aria-label={label}
+          required={required}
+        />
+        {dropdownOpen && (
+          <div
+            id={dropdownId}
+            role="listbox"
+            aria-label="Country options"
+            className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-amber-400/30 bg-[#0d111a] shadow-2xl"
+          >
+            <div className="border-b border-slate-700/80 p-2">
+              <input
+                ref={searchRef}
+                type="search"
+                className="h-10 w-full rounded-lg border border-slate-700 bg-[#080E1E] px-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-amber-400 focus:ring-2 focus:ring-amber-500/25"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search country or +code"
+                aria-label="Search country or dialing code"
+                autoComplete="off"
+              />
+            </div>
+            <div className="max-h-60 overflow-y-auto p-1">
+              {filteredCountries.length ? filteredCountries.map((option) => (
+                <button
+                  key={option.iso2}
+                  type="button"
+                  role="option"
+                  aria-selected={option.iso2 === selectedCountry.iso2}
+                  className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-amber-400/10 ${option.iso2 === selectedCountry.iso2 ? 'bg-amber-400/10 text-amber-100' : 'text-slate-200'}`}
+                  onClick={() => chooseCountry(option)}
+                >
+                  <FlagImage iso2={option.iso2} size={20} className="shrink-0 rounded-sm" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                  <span className="shrink-0 tabular-nums text-slate-400">+{option.dialCode}</span>
+                </button>
+              )) : (
+                <p className="px-3 py-4 text-center text-sm text-slate-400">No matching countries.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
-  </Field>
+  )
 }
 
-function InternationalPhoneField({ prefixOption, otherDialCode, value, onPrefixChange, onOtherDialCodeChange, onChange, required = false, compact = false, label = 'International Phone / WhatsApp' }) {
-  return <Field label={label}>
-    <div className="flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
-      <select
-        aria-label="International dialing prefix"
-        className={`w-32 shrink-0 rounded-l-xl border border-slate-700 bg-[#080E1E] px-2 py-3 text-xs font-semibold text-white outline-none focus:border-amber-500 ${compact ? 'h-11 !py-2' : ''}`}
-        value={prefixOption}
-        onChange={(event) => onPrefixChange(event.target.value)}
-      >
-        {INTERNATIONAL_PHONE_PREFIX_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-      {prefixOption === 'other' && <input
-        aria-label="Other international dialing code"
-        className={`w-16 shrink-0 border border-slate-700 border-l-0 bg-[#080E1E] px-2 py-3 text-xs text-white outline-none focus:border-amber-500 ${compact ? 'h-11 !py-2' : ''}`}
-        type="text"
-        inputMode="tel"
-        maxLength={4}
-        value={otherDialCode}
-        onChange={(event) => onOtherDialCodeChange(event.target.value)}
-        placeholder="+code"
-        required={required}
-      />}
-      <input
-        className={`min-w-0 flex-1 rounded-r-xl border border-slate-700 border-l-0 bg-[#080E1E] px-3 py-3 text-white shadow-inner outline-none transition placeholder:text-slate-500 focus:border-amber-500 ${compact ? 'h-11 !py-2' : ''}`}
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel-national"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Number without country code"
-        required={required}
-      />
-    </div>
-  </Field>
+function GhanaPhoneField({ label, value, onChange, required = false, compact = false }) {
+  return <SearchablePhoneInput label={label} value={value} onChange={onChange} defaultCountry="gh" required={required} compact={compact} />
+}
+
+function InternationalPhoneField({ label = 'International Phone / WhatsApp', value, onChange, defaultCountry = 'gh', required = false, compact = false }) {
+  return <SearchablePhoneInput label={label} value={value} onChange={onChange} defaultCountry={defaultCountry} required={required} compact={compact} />
 }
 
 function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onVerify, onPlace, canPlace = true, onDelete, busy }) {
@@ -923,9 +1065,6 @@ function ListVehiclePage() {
     ['Commercial Dealership / Lot', '4', 'Commercial Dealership', 'Showroom & lot inventory'],
   ]
   const [ownerTrack, setOwnerTrack] = useState('')
-  const [diasporaPrefixOption, setDiasporaPrefixOption] = useState('uk')
-  const [diasporaOtherDialCode, setDiasporaOtherDialCode] = useState('')
-  const [diasporaLocalPhone, setDiasporaLocalPhone] = useState('')
   const [form, setForm] = useState({
     dealer_name: '', dealer_phone: '', lot_location: '', vehicle_category: 'Compact Car',
     condition: 'Slightly Used', make_model_year: '', specs_summary: '', base_deposit: '',
@@ -952,9 +1091,6 @@ function ListVehiclePage() {
 
   function chooseTrack(track) {
     setOwnerTrack(track)
-    setDiasporaPrefixOption('uk')
-    setDiasporaOtherDialCode('')
-    setDiasporaLocalPhone('')
     setSubmitted(false)
     setError('')
     setConfirmed(false)
@@ -975,52 +1111,13 @@ function ListVehiclePage() {
 
   function changeDiasporaCountry(event) {
     const country = event.target.value
-    const countryDialCode = DIASPORA_COUNTRIES[country]?.dial || ''
-    const listedPrefix = INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((option) => option.country === country)
-    const nextPrefixOption = listedPrefix?.value || 'other'
-    const nextOtherDialCode = nextPrefixOption === 'other' && countryDialCode !== '+' ? countryDialCode : ''
-    const nextDialCode = listedPrefix?.dialCode || nextOtherDialCode
-    setDiasporaPrefixOption(nextPrefixOption)
-    setDiasporaOtherDialCode(nextOtherDialCode)
+    const countryIso2 = phoneCountryForResidence(country)
     setForm((current) => ({
       ...current,
       diaspora_country: country,
-      diaspora_owner_phone: internationalPhoneE164(nextDialCode, diasporaLocalPhone)
-    }))
-  }
-
-  function changeDiasporaPrefix(option) {
-    setDiasporaPrefixOption(option)
-    const nextOtherDialCode = option === 'other' ? '' : diasporaOtherDialCode
-    setDiasporaOtherDialCode(nextOtherDialCode)
-    const nextDialCode = internationalPhoneDialCode(option, nextOtherDialCode)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(nextDialCode, diasporaLocalPhone)
-    }))
-  }
-
-  function changeDiasporaOtherDialCode(value) {
-    const nextOtherDialCode = normalizedInternationalDialCode(value)
-    setDiasporaOtherDialCode(nextOtherDialCode)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(nextOtherDialCode, diasporaLocalPhone)
-    }))
-  }
-
-  function changeDiasporaPhone(value) {
-    let nationalDigits = String(value || '').replace(/\D/g, '')
-    const dialCode = internationalPhoneDialCode(diasporaPrefixOption, diasporaOtherDialCode)
-    const dialDigits = String(dialCode || '').replace(/\D/g, '')
-    if (String(value || '').trim().startsWith('+') && dialDigits && nationalDigits.startsWith(dialDigits)) {
-      nationalDigits = nationalDigits.slice(dialDigits.length)
-    }
-    if (nationalDigits.startsWith('0')) nationalDigits = nationalDigits.slice(1)
-    setDiasporaLocalPhone(nationalDigits)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(dialCode, nationalDigits)
+      diaspora_owner_phone: countryIso2
+        ? phoneValueForCountry(current.diaspora_owner_phone, countryIso2)
+        : current.diaspora_owner_phone
     }))
   }
 
@@ -1217,12 +1314,11 @@ function ListVehiclePage() {
                           <Field label="Owner Full Name"><input className={`${inputClass} h-11 !py-2`} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} required /></Field>
                           <Field label="Country of Residence"><select className={`${inputClass} h-11 !py-2`} value={form.diaspora_country} onChange={changeDiasporaCountry} required><option value="">Select country</option>{Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}</select></Field>
                           <InternationalPhoneField
-                            prefixOption={diasporaPrefixOption}
-                            otherDialCode={diasporaOtherDialCode}
-                            value={diasporaLocalPhone}
-                            onPrefixChange={changeDiasporaPrefix}
-                            onOtherDialCodeChange={changeDiasporaOtherDialCode}
-                            onChange={changeDiasporaPhone}
+                            label="Overseas WhatsApp / Mobile"
+                            key={phoneCountryForResidence(form.diaspora_country) || 'gh'}
+                            defaultCountry={phoneCountryForResidence(form.diaspora_country) || 'gh'}
+                            value={form.diaspora_owner_phone}
+                            onChange={(phone) => setForm((current) => ({ ...current, diaspora_owner_phone: phone }))}
                             required
                             compact
                           />
@@ -4547,9 +4643,6 @@ const newVehicle = {
 
 function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = true, submissionsOnly = false }) {
   const [form, setForm] = useState({ ...newVehicle })
-  const [diasporaPrefixOption, setDiasporaPrefixOption] = useState('uk')
-  const [diasporaOtherDialCode, setDiasporaOtherDialCode] = useState('')
-  const [diasporaLocalPhone, setDiasporaLocalPhone] = useState('')
   const [editingVehicleId, setEditingVehicleId] = useState(null)
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -4567,69 +4660,15 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
   const saveInProgress = useRef(false)
   const deleteInProgress = useRef(false)
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
-  function inventoryDiasporaPrefix(country) {
-    const dialCode = country === 'Ghana (+233)' ? '+233' : DIASPORA_COUNTRIES[country]?.dial || ''
-    const option = country && (INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((item) => item.country === country && item.value !== 'other')
-      || INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((item) => item.dialCode === dialCode && item.value !== 'other')
-    )
-    const prefixOption = option?.value || (country ? 'other' : 'uk')
-    const otherDialCode = prefixOption === 'other' && dialCode !== '+' ? dialCode : ''
-    return {
-      prefixOption,
-      otherDialCode,
-      dialCode: option?.dialCode || otherDialCode
-    }
-  }
-  function setInventoryDiasporaPhone(country, phone) {
-    const prefix = inventoryDiasporaPrefix(country)
-    setDiasporaPrefixOption(prefix.prefixOption)
-    setDiasporaOtherDialCode(prefix.otherDialCode)
-    let localDigits = String(phone || '').replace(/\D/g, '')
-    const dialDigits = String(prefix.dialCode || '').replace(/\D/g, '')
-    if (dialDigits && localDigits.startsWith(dialDigits)) localDigits = localDigits.slice(dialDigits.length)
-    if (localDigits.startsWith('0')) localDigits = localDigits.slice(1)
-    setDiasporaLocalPhone(localDigits)
-  }
   function changeInventoryDiasporaCountry(event) {
     const country = event.target.value
-    const prefix = inventoryDiasporaPrefix(country)
-    setDiasporaPrefixOption(prefix.prefixOption)
-    setDiasporaOtherDialCode(prefix.otherDialCode)
+    const countryIso2 = phoneCountryForResidence(country)
     setForm((current) => ({
       ...current,
       diaspora_country: country,
-      diaspora_owner_phone: internationalPhoneE164(prefix.dialCode, diasporaLocalPhone)
-    }))
-  }
-  function changeInventoryDiasporaPrefix(option) {
-    setDiasporaPrefixOption(option)
-    const otherDialCode = option === 'other' ? '' : diasporaOtherDialCode
-    setDiasporaOtherDialCode(otherDialCode)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(internationalPhoneDialCode(option, otherDialCode), diasporaLocalPhone)
-    }))
-  }
-  function changeInventoryOtherDialCode(value) {
-    const otherDialCode = normalizedInternationalDialCode(value)
-    setDiasporaOtherDialCode(otherDialCode)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(otherDialCode, diasporaLocalPhone)
-    }))
-  }
-  function changeInventoryDiasporaPhone(value) {
-    let localDigits = String(value || '').replace(/\D/g, '')
-    const dialCode = internationalPhoneDialCode(diasporaPrefixOption, diasporaOtherDialCode)
-    const dialDigits = String(dialCode || '').replace(/\D/g, '')
-    if (String(value || '').trim().startsWith('+') && dialDigits && localDigits.startsWith(dialDigits)) {
-      localDigits = localDigits.slice(dialDigits.length)
-    }
-    if (localDigits.startsWith('0')) localDigits = localDigits.slice(1)
-    setDiasporaLocalPhone(localDigits)
-    setForm((current) => ({
-      ...current,
-      diaspora_owner_phone: internationalPhoneE164(dialCode, localDigits)
+      diaspora_owner_phone: countryIso2
+        ? phoneValueForCountry(current.diaspora_owner_phone, countryIso2)
+        : current.diaspora_owner_phone
     }))
   }
   const updateModelAndYear = (event) => {
@@ -4823,7 +4862,6 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
       diaspora_owner_email: vehicle.diaspora_owner_email || '',
       diaspora_postal_code: vehicle.diaspora_postal_code || ''
     })
-    setInventoryDiasporaPhone(vehicle.diaspora_country || '', vehicle.diaspora_owner_phone || '')
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
     setCurrentPhotoUrl(vehicle.photo_url || '')
@@ -4834,9 +4872,6 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
 
   function cancelEdit() {
     setForm({ ...newVehicle })
-    setDiasporaPrefixOption('uk')
-    setDiasporaOtherDialCode('')
-    setDiasporaLocalPhone('')
     setEditingVehicleId(null)
     setVehiclePhoto(null)
     setCurrentPhotoUrl('')
@@ -5025,9 +5060,6 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         }
       }
       setForm({ ...newVehicle })
-      setDiasporaPrefixOption('uk')
-      setDiasporaOtherDialCode('')
-      setDiasporaLocalPhone('')
       setEditingVehicleId(null)
       setVehiclePhoto(null)
       setCurrentPhotoUrl('')
@@ -5211,12 +5243,10 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
                   </Field>
                   <InternationalPhoneField
                     label="Overseas WhatsApp / Phone"
-                    prefixOption={diasporaPrefixOption}
-                    otherDialCode={diasporaOtherDialCode}
-                    value={diasporaLocalPhone}
-                    onPrefixChange={changeInventoryDiasporaPrefix}
-                    onOtherDialCodeChange={changeInventoryOtherDialCode}
-                    onChange={changeInventoryDiasporaPhone}
+                    key={phoneCountryForResidence(form.diaspora_country) || 'gh'}
+                    defaultCountry={phoneCountryForResidence(form.diaspora_country) || 'gh'}
+                    value={form.diaspora_owner_phone}
+                    onChange={(phone) => setForm((current) => ({ ...current, diaspora_owner_phone: phone }))}
                     compact
                   />
                   <Field label="Overseas Email">
