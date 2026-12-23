@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
   ArrowLeft, BadgeCheck, Bike, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight,
-  CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, LogOut, Mail, MapPin, Phone, Plus, RefreshCw,
+  CircleCheck, Clock3, Copy, Download, Eye, ExternalLink, IdCard, LockKeyhole, Mail, MapPin, Phone, Plus, RefreshCw,
   ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
@@ -3245,6 +3245,24 @@ function AdminPage() {
   }, [])
 
   useEffect(() => {
+    const handleGlobalSignOut = () => {
+      setSession(null)
+      setEmail('')
+      setPassword('')
+      setError('')
+      setTab(tabs[0])
+      setDrivers([])
+      setVehicles([])
+      setMetrics({ totalDrivers: 0, activeDrivers: 0, pendingKyc: 0, fleetInventory: 0, weeklyRemittance: 0 })
+      setSosAlerts([])
+      setSosFeedError('')
+      setResolvingSosId('')
+    }
+    window.addEventListener('ibis-global-signout', handleGlobalSignOut)
+    return () => window.removeEventListener('ibis-global-signout', handleGlobalSignOut)
+  }, [])
+
+  useEffect(() => {
     if (!session || !isOperationsAdmin || !supabase) return
     let active = true
     async function load() {
@@ -3365,16 +3383,6 @@ function AdminPage() {
     }
   }
 
-  async function signOut() {
-    if (!supabase) return
-    try {
-      const { error: signOutError } = await supabase.auth.signOut()
-      if (signOutError) setError(signOutError.message)
-    } catch (signOutError) {
-      setError(signOutError instanceof Error ? signOutError.message : 'Operations sign-out failed.')
-    }
-  }
-
   if (!session) return (
     <Shell title="Greater Accra & Diaspora Operations">
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -3398,11 +3406,10 @@ function AdminPage() {
   if (session && !isOperationsAdmin) return (
     <Shell title="Operations access required">
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <section className="mx-auto max-w-xl rounded-2xl border border-amber-300/30 bg-[#0d111a]/90 p-6 shadow-xl">
+        <section className="mx-auto max-w-xl rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-xl sm:p-5">
           <h1 className="text-xl font-bold text-white">Operations access required</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">This account is signed in but does not have the Operations Admin role. Sign out and use an authorized account.</p>
           {error && <Notice error>{error}</Notice>}
-          <button className={`${buttonClass} mt-5`} type="button" onClick={signOut}>Sign Out</button>
         </section>
       </main>
     </Shell>
@@ -3411,19 +3418,15 @@ function AdminPage() {
   return (
     <Shell title="Operations">
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-5 flex flex-wrap justify-end gap-2">
-          <a className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" href="/driver-portal" target="_blank" rel="noreferrer">Driver Portal <ExternalLink size={14} aria-hidden="true" /></a>
-          <button className={secondaryButtonClass} onClick={signOut}><LogOut size={16} />Sign Out</button>
-        </div>
-        {sosFeedError && <p role="alert" className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">Emergency alert feed could not be refreshed: {sosFeedError}</p>}
-        {sosAlerts.length > 0 && <section aria-label="Active Emergency SOS alerts" className="mb-5 rounded-2xl border-2 border-rose-500 bg-gradient-to-r from-rose-950 via-red-950 to-rose-900 p-4 text-white shadow-xl shadow-rose-950/25 sm:p-5">
+        {sosFeedError && <p role="alert" className="mb-4 rounded-xl border border-rose-400/30 bg-[#0d111a]/90 p-3 text-sm text-rose-200">Emergency alert feed could not be refreshed: {sosFeedError}</p>}
+        {sosAlerts.length > 0 && <section aria-label="Active Emergency SOS alerts" className="mb-5 rounded-2xl border border-amber-400/20 border-l-4 border-l-rose-500 bg-[#0d111a]/90 p-4 text-slate-100 shadow-xl shadow-black/30 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-3 w-3 animate-pulse rounded-full bg-rose-300 shadow-[0_0_14px_rgba(253,164,175,0.9)]" aria-hidden="true" />
             <h2 className="text-sm font-black uppercase tracking-[0.12em] text-rose-100">Active Driver SOS · {sosAlerts.length}</h2>
             <span className="ml-auto text-xs text-rose-200">Live feed · refreshes every 15 seconds</span>
           </div>
           <div className="mt-3 space-y-3">
-            {sosAlerts.map((alert) => <article key={alert.id} className="rounded-xl border border-rose-300/25 bg-black/20 p-3 sm:p-4">
+            {sosAlerts.map((alert) => <article key={alert.id} className="rounded-xl border border-amber-400/20 bg-[#090d16]/90 p-4 text-slate-100 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="break-words font-bold text-white">{alert.driver_name} <span className="font-medium text-rose-100">· {alert.driver_phone}</span></p>
@@ -3449,13 +3452,13 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
-        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Active / Total Drivers', `${metrics.activeDrivers} / ${metrics.totalDrivers}`], ['Fleet Inventory', metrics.fleetInventory], ['Pending KYC', metrics.pendingKyc], ['Weekly Remittance GHS', `GHS ${money(metrics.weeklyRemittance)}`]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-3.5 shadow-lg shadow-black/30 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-xs">{label}</p><p className="mt-2 text-xl font-bold tabular-nums text-amber-200 sm:text-2xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-700 to-amber-400" /></div>)}</div>
-        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
+        <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Active / Total Drivers', `${metrics.activeDrivers} / ${metrics.totalDrivers}`], ['Fleet Inventory', metrics.fleetInventory], ['Pending KYC', metrics.pendingKyc], ['Weekly Remittance GHS', `GHS ${money(metrics.weeklyRemittance)}`]].map(([label, count]) => <div key={label} className="min-w-0 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 backdrop-blur-sm sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-xs">{label}</p><p className="mt-2 text-xl font-bold tabular-nums text-amber-200 sm:text-2xl">{count}</p><div className="mt-3 h-1 w-12 rounded-full bg-gradient-to-r from-slate-700 to-amber-400" /></div>)}</div>
+        <div className="mt-6 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-xl shadow-black/30 backdrop-blur-sm">
           <div className="h-1 bg-gradient-to-r from-slate-900 via-amber-600 to-amber-200" />
-          <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100/80 p-1">
+          <div role="tablist" aria-label="Operations sections" className="grid w-full grid-cols-3 gap-1.5 border-b border-amber-400/20 bg-[#080e1e]/90 p-1">
             {tabs.map((item, index) => <button key={item} type="button" role="tab" aria-label={item} aria-selected={tab === item} onClick={() => setTab(item)} className={`min-w-0 w-full truncate rounded-lg px-2 py-2.5 text-xs font-semibold transition-all sm:text-sm ${tab === item ? 'bg-gradient-to-r from-amber-500 to-amber-400 font-bold text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'}`}>{adminTabLabels[index]}</button>)}
           </div>
-          <div className="p-4 sm:p-6">
+          <div className="p-4 sm:p-5">
             {error && <div className="mb-5"><Notice error>{error}</Notice></div>}
             {tab === tabs[0] && <DriverPipeline
               drivers={drivers}
@@ -3890,6 +3893,14 @@ function DriverPipeline({ drivers, vehicles, onRefresh, onDelete }) {
             onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}
           >
             Save Notes
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={Boolean(working) || ['Verified', 'Placed'].includes(driver.vetting_status)}
+            onClick={() => updateDriver(driver.id, { vetting_status: 'Verified' })}
+          >
+            <ShieldCheck size={15} aria-hidden="true" />Verify KYC
           </button>
           {['Placed', 'Rejected'].map((status) => {
             const statusClass = status === 'Placed'
@@ -4503,8 +4514,8 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
     }
   }
 
-  return <div className="space-y-8">
-    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-5 text-slate-100 shadow-2xl shadow-black/30 sm:p-6">
+  return <div className="space-y-5">
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-2xl shadow-black/30 sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Incoming owner submissions</p>
@@ -4516,7 +4527,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
             const ownerPhone = normalizeGhanaPhoneNumber(vehicle.dealer_phone || '')
             const ownerName = vehicle.dealer_name || vehicle.lot_name || 'Vehicle owner'
             return (
-              <article key={vehicle.id} className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100">
+              <article key={vehicle.id} className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-white">{vehicle.car_model} {vehicle.car_year}</h3>
@@ -4568,7 +4579,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
           })}
         </div> : <p className="mt-4 rounded-xl border border-slate-700 bg-[#080E1E] p-5 text-center text-sm text-slate-400">No incoming owner submissions are awaiting review.</p>}
     </section>
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><h2 className="text-xl font-bold text-navy">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-600">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><h2 className="text-xl font-bold text-white">{editingVehicleId !== null ? 'Edit Owner / Lot Vehicle' : 'Add Owner / Lot Vehicle'}</h2><p className="mt-1 text-sm text-slate-300">Private owner, diaspora, caretaker and driver rates are visible to operations only.</p>
       <form className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={saveVehicle}>
         <Field label="Lot Name"><input className={inputClass} value={form.lot_name} onChange={update('lot_name')} required /></Field>
         <Field label="Greater Accra Lot Zone"><select className={inputClass} value={form.lot_location} onChange={update('lot_location')} required><option value="">Select zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
@@ -4657,7 +4668,7 @@ function Inventory({ vehicles, onRefresh, onDelete }) {
         </div>
       </form>
     </section>
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-navy">Saved Lot Vehicles</h2></div><div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+    <section className="rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold text-white">Saved Lot Vehicles</h2></div><div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Lot location</span><select aria-label="Filter by lot location" className={`${inputClass} w-full min-w-0`} value={locationFilter} onChange={(event) => changeFilters(() => setLocationFilter(event.target.value))}><option value="All">All locations</option>{locations.map((item) => <option key={item}>{item}</option>)}</select></label>
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold text-slate-300 sm:w-40"><span>Vehicle status</span><select aria-label="Filter by vehicle status" className={`${inputClass} w-full min-w-0`} value={statusFilter} onChange={(event) => changeFilters(() => setStatusFilter(event.target.value))}><option value="All">All statuses</option>{vehicleStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
       <button type="button" className={`${secondaryButtonClass} w-full sm:w-auto`} onClick={exportVehicles}>Export CSV</button>
@@ -4739,7 +4750,7 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
     }
   }
 
-  return <article className="rounded-xl border border-slate-200 p-4">
+  return <article className="rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 sm:p-5">
     <div className="flex items-start gap-3">
       <label className="mt-1 flex shrink-0 cursor-pointer items-center" aria-label={`Select ${vehicle.car_model} ${vehicle.car_year}`}>
         <input className="accent-amber-500 h-4 w-4 rounded cursor-pointer" type="checkbox" checked={selected} onChange={(event) => onToggleSelected(vehicle.id, event.target.checked)} disabled={working || saving} />
@@ -4812,7 +4823,7 @@ function ShowcaseLauncher({ navigate }) {
       setBusy(false)
     }
   }
-  return <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg shadow-slate-900/5 sm:p-7"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-navy">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-600">Set or replace the shared Dealer Showcase PIN. Dealers enter it to view verified driver profiles; the PIN is stored as a hash in Supabase.</p><form className="mt-5" onSubmit={launch}><div className="max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full sm:w-auto`} type="submit" disabled={busy}><LockKeyhole size={18} />{busy ? 'Saving PIN…' : 'Save PIN & Launch Dealer Showcase'}</button></form></section>
+  return <section className="max-w-xl rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-lg shadow-black/30 sm:p-5"><div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/10 text-amber-300"><ShieldCheck /></div><h2 className="mt-4 text-xl font-bold text-white">Dealer Showcase Mode Launcher</h2><p className="mt-2 text-sm leading-relaxed text-slate-300">Set or replace the shared Dealer Showcase PIN. Dealers enter it to view verified driver profiles; the PIN is stored as a hash in Supabase.</p><form className="mt-5" onSubmit={launch}><div className="max-w-xs"><Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} type="password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field></div>{error && <div className="mt-4"><Notice error>{error}</Notice></div>}<button className={`${buttonClass} mt-5 w-full sm:w-auto`} type="submit" disabled={busy}><LockKeyhole size={18} />{busy ? 'Saving PIN…' : 'Save PIN & Launch Dealer Showcase'}</button></form></section>
 }
 
 function DealerPage() {
@@ -5008,6 +5019,7 @@ function AgreementModal({ driver, onClose }) {
 }
 
 function App() {
+  const navigate = useNavigate()
   const [installPrompt, setInstallPrompt] = useState(null)
   const [installDismissed, setInstallDismissed] = useState(false)
   const [toast, setToast] = useState('')
@@ -5067,13 +5079,14 @@ function App() {
   }
 
   async function signOutEverywhere() {
-    if (session?.user) {
-      if (!supabase) throw new Error(supabaseSetupMessage)
+    if (supabase) {
       const { error } = await supabase.auth.signOut()
       if (error) throw error
-    }
+    } else if (session?.user) throw new Error(supabaseSetupMessage)
+    setSession(null)
     setPortalDriver(null)
     window.dispatchEvent(new Event('ibis-global-signout'))
+    navigate('/')
   }
 
   return <AppShellContext.Provider value={{ session, portalDriver, setPortalDriver, signOutEverywhere }}>
