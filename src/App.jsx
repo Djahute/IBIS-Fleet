@@ -594,8 +594,8 @@ function GhanaPhoneField({ label, value, onChange, required = false, placeholder
   </Field>
 }
 
-function InternationalPhoneField({ prefixOption, otherDialCode, value, onPrefixChange, onOtherDialCodeChange, onChange, required = false, compact = false }) {
-  return <Field label="International Phone / WhatsApp">
+function InternationalPhoneField({ prefixOption, otherDialCode, value, onPrefixChange, onOtherDialCodeChange, onChange, required = false, compact = false, label = 'International Phone / WhatsApp' }) {
+  return <Field label={label}>
     <div className="flex min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-amber-500/25">
       <select
         aria-label="International dialing prefix"
@@ -4528,6 +4528,9 @@ const newVehicle = {
 
 function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = true, submissionsOnly = false }) {
   const [form, setForm] = useState({ ...newVehicle })
+  const [diasporaPrefixOption, setDiasporaPrefixOption] = useState('uk')
+  const [diasporaOtherDialCode, setDiasporaOtherDialCode] = useState('')
+  const [diasporaLocalPhone, setDiasporaLocalPhone] = useState('')
   const [editingVehicleId, setEditingVehicleId] = useState(null)
   const [locationFilter, setLocationFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -4545,6 +4548,71 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
   const saveInProgress = useRef(false)
   const deleteInProgress = useRef(false)
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  function inventoryDiasporaPrefix(country) {
+    const dialCode = country === 'Ghana (+233)' ? '+233' : DIASPORA_COUNTRIES[country]?.dial || ''
+    const option = country && (INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((item) => item.country === country && item.value !== 'other')
+      || INTERNATIONAL_PHONE_PREFIX_OPTIONS.find((item) => item.dialCode === dialCode && item.value !== 'other')
+    )
+    const prefixOption = option?.value || (country ? 'other' : 'uk')
+    const otherDialCode = prefixOption === 'other' && dialCode !== '+' ? dialCode : ''
+    return {
+      prefixOption,
+      otherDialCode,
+      dialCode: option?.dialCode || otherDialCode
+    }
+  }
+  function setInventoryDiasporaPhone(country, phone) {
+    const prefix = inventoryDiasporaPrefix(country)
+    setDiasporaPrefixOption(prefix.prefixOption)
+    setDiasporaOtherDialCode(prefix.otherDialCode)
+    let localDigits = String(phone || '').replace(/\D/g, '')
+    const dialDigits = String(prefix.dialCode || '').replace(/\D/g, '')
+    if (dialDigits && localDigits.startsWith(dialDigits)) localDigits = localDigits.slice(dialDigits.length)
+    if (localDigits.startsWith('0')) localDigits = localDigits.slice(1)
+    setDiasporaLocalPhone(localDigits)
+  }
+  function changeInventoryDiasporaCountry(event) {
+    const country = event.target.value
+    const prefix = inventoryDiasporaPrefix(country)
+    setDiasporaPrefixOption(prefix.prefixOption)
+    setDiasporaOtherDialCode(prefix.otherDialCode)
+    setForm((current) => ({
+      ...current,
+      diaspora_country: country,
+      diaspora_owner_phone: internationalPhoneE164(prefix.dialCode, diasporaLocalPhone)
+    }))
+  }
+  function changeInventoryDiasporaPrefix(option) {
+    setDiasporaPrefixOption(option)
+    const otherDialCode = option === 'other' ? '' : diasporaOtherDialCode
+    setDiasporaOtherDialCode(otherDialCode)
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(internationalPhoneDialCode(option, otherDialCode), diasporaLocalPhone)
+    }))
+  }
+  function changeInventoryOtherDialCode(value) {
+    const otherDialCode = normalizedInternationalDialCode(value)
+    setDiasporaOtherDialCode(otherDialCode)
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(otherDialCode, diasporaLocalPhone)
+    }))
+  }
+  function changeInventoryDiasporaPhone(value) {
+    let localDigits = String(value || '').replace(/\D/g, '')
+    const dialCode = internationalPhoneDialCode(diasporaPrefixOption, diasporaOtherDialCode)
+    const dialDigits = String(dialCode || '').replace(/\D/g, '')
+    if (String(value || '').trim().startsWith('+') && dialDigits && localDigits.startsWith(dialDigits)) {
+      localDigits = localDigits.slice(dialDigits.length)
+    }
+    if (localDigits.startsWith('0')) localDigits = localDigits.slice(1)
+    setDiasporaLocalPhone(localDigits)
+    setForm((current) => ({
+      ...current,
+      diaspora_owner_phone: internationalPhoneE164(dialCode, localDigits)
+    }))
+  }
   const updateModelAndYear = (event) => {
     const value = event.target.value
     const match = value.trim().match(/^(.*?)\s+(\d{4})$/)
@@ -4736,6 +4804,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
       diaspora_owner_email: vehicle.diaspora_owner_email || '',
       diaspora_postal_code: vehicle.diaspora_postal_code || ''
     })
+    setInventoryDiasporaPhone(vehicle.diaspora_country || '', vehicle.diaspora_owner_phone || '')
     setEditingVehicleId(vehicle.id)
     setVehiclePhoto(null)
     setCurrentPhotoUrl(vehicle.photo_url || '')
@@ -4746,6 +4815,9 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
 
   function cancelEdit() {
     setForm({ ...newVehicle })
+    setDiasporaPrefixOption('uk')
+    setDiasporaOtherDialCode('')
+    setDiasporaLocalPhone('')
     setEditingVehicleId(null)
     setVehiclePhoto(null)
     setCurrentPhotoUrl('')
@@ -4934,6 +5006,9 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         }
       }
       setForm({ ...newVehicle })
+      setDiasporaPrefixOption('uk')
+      setDiasporaOtherDialCode('')
+      setDiasporaLocalPhone('')
       setEditingVehicleId(null)
       setVehiclePhoto(null)
       setCurrentPhotoUrl('')
@@ -5025,7 +5100,8 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
       </div>
       {error && <div className="mt-4"><Notice error>{error}</Notice></div>}
       {warning && <div className="mt-4"><Notice>{warning}</Notice></div>}
-      <form className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={saveVehicle}>
+      <form className="mt-5" onSubmit={saveVehicle}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Category">
           <select className={`${inputClass} h-11 !py-2`} value={form.vehicle_category} onChange={update('vehicle_category')}>
             <option value="Compact Car">Compact Car</option>
@@ -5061,7 +5137,7 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
         <Field label="Weekly Rate GHS">
           <input className={`${inputClass} h-11 !py-2`} type="number" min="0" step="0.01" value={form.dealer_net_weekly} onChange={update('dealer_net_weekly')} required />
         </Field>
-        <Field label="Contract Duration">
+        <Field label="Contract Duration (Months)">
           <input className={`${inputClass} h-11 !py-2`} type="number" min="1" value={form.contract_duration_months} onChange={update('contract_duration_months')} required />
         </Field>
         <Field label="Greater Accra Zone / Lot Location">
@@ -5093,6 +5169,56 @@ function Inventory({ vehicles, onRefresh, onDelete, onUpdate, showSubmissions = 
           <button type="submit" className={`${buttonClass} h-11 w-full !px-2 !py-2 text-center text-xs sm:text-sm`} disabled={busy}>
             {busy ? 'Publishing…' : editingVehicleId !== null ? <><Check size={16} />Update Terms</> : <><Plus size={16} />Publish Vehicle to Lot</>}
           </button>
+        </div>
+        </div>
+        <div
+          aria-hidden={form.owner_type !== 'diaspora_owner'}
+          className={`grid overflow-hidden transition-[max-height,opacity,margin] duration-300 ease-out ${form.owner_type === 'diaspora_owner' ? 'mt-4 max-h-[700px] opacity-100' : 'mt-0 max-h-0 opacity-0'}`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <fieldset disabled={form.owner_type !== 'diaspora_owner'} className="min-w-0 border-0 p-0">
+              <section className="rounded-2xl border border-amber-400/35 bg-amber-500/5 p-4 sm:p-5">
+                <h3 className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Diaspora Owner &amp; Accra Caretaker Custody Details</h3>
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <Field label="Overseas Owner Full Name">
+                    <input className={`${inputClass} h-11 !py-2`} value={form.diaspora_owner_name} onChange={update('diaspora_owner_name')} />
+                  </Field>
+                  <Field label="Country of Residence">
+                    <select className={`${inputClass} h-11 !py-2`} value={form.diaspora_country} onChange={changeInventoryDiasporaCountry}>
+                      <option value="">Select country</option>
+                      {Object.keys(DIASPORA_COUNTRIES).map((country) => <option key={country}>{country}</option>)}
+                      <option>Ghana (+233)</option>
+                    </select>
+                  </Field>
+                  <InternationalPhoneField
+                    label="Overseas WhatsApp / Phone"
+                    prefixOption={diasporaPrefixOption}
+                    otherDialCode={diasporaOtherDialCode}
+                    value={diasporaLocalPhone}
+                    onPrefixChange={changeInventoryDiasporaPrefix}
+                    onOtherDialCodeChange={changeInventoryOtherDialCode}
+                    onChange={changeInventoryDiasporaPhone}
+                    compact
+                  />
+                  <Field label="Overseas Email">
+                    <input className={`${inputClass} h-11 !py-2`} type="email" value={form.diaspora_owner_email} onChange={update('diaspora_owner_email')} />
+                  </Field>
+                  <Field label="Accra Local Caretaker Full Name">
+                    <input className={`${inputClass} h-11 !py-2`} value={form.local_caretaker_name} onChange={update('local_caretaker_name')} />
+                  </Field>
+                  <GhanaPhoneField
+                    label="Caretaker Ghana Phone"
+                    value={form.local_caretaker_phone}
+                    onChange={(phone) => setForm((current) => ({ ...current, local_caretaker_phone: phone }))}
+                    compact
+                  />
+                  <Field label="Caretaker GhanaPostGPS">
+                    <input className={`${inputClass} h-11 !py-2`} value={form.digital_address} onChange={update('digital_address')} />
+                  </Field>
+                </div>
+              </section>
+            </fieldset>
+          </div>
         </div>
       </form>
     </section>
