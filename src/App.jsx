@@ -2585,7 +2585,7 @@ function ApplyPage() {
 }
 
 function DriverPortalPage() {
-  const { setPortalDriver } = useContext(AppShellContext)
+  const { portalDriver, setPortalDriver } = useContext(AppShellContext)
   const [phone, setPhone] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [pin, setPin] = useState('')
@@ -2620,20 +2620,22 @@ function DriverPortalPage() {
     return `ibis_avatar_${driverId}`
   }
 
+  function avatarPhotoStorageKey(driverId) {
+    return `ibis_avatar_url_${driverId}`
+  }
+
   function applySavedAvatarPreference(nextProfile) {
     if (!nextProfile?.id) return nextProfile
     try {
-      const storageKey = avatarStorageKey(nextProfile.id)
-      const savedKey = window.localStorage.getItem(storageKey)
-      if (nextProfile.profile_photo_url) {
-        if (savedKey) window.localStorage.removeItem(storageKey)
-        return { ...nextProfile, portal_avatar_key: null }
-      }
+      const savedPhotoUrl = window.localStorage.getItem(avatarPhotoStorageKey(nextProfile.id))
+      if (savedPhotoUrl) return { ...nextProfile, profile_photo_url: savedPhotoUrl, portal_avatar_key: null }
+      const savedKey = window.localStorage.getItem(avatarStorageKey(nextProfile.id))
       if (savedKey && driverPortraitImage(nextProfile.gender, savedKey)) {
         return { ...nextProfile, portal_avatar_key: savedKey, profile_photo_url: null }
       }
-      if (savedKey) window.localStorage.removeItem(storageKey)
-      return nextProfile
+      return nextProfile.profile_photo_url
+        ? { ...nextProfile, portal_avatar_key: null }
+        : nextProfile
     } catch (storageError) {
       setError(`The saved avatar preference could not be loaded: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
       return nextProfile
@@ -2992,6 +2994,7 @@ function DriverPortalPage() {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
+    if (!canEditPortrait) { setError('Only the signed-in driver can change this profile photo.'); return }
     if (!file.type.startsWith('image/')) { setError('Choose a valid image file for your profile photo.'); return }
     if (!supabase || !profile) { setError(supabaseSetupMessage || 'Log in before changing your profile photo.'); return }
     setBusy(true)
@@ -3016,9 +3019,10 @@ function DriverPortalPage() {
       if (updateError) { setError(`The photo uploaded, but could not be linked to your profile: ${updateError.message}`); return }
       if (!updateData) { setError('The photo uploaded, but the profile update was not authorized. Sign in again and retry.'); return }
       try {
+        window.localStorage.setItem(avatarPhotoStorageKey(profile.id), photoUrl)
         window.localStorage.removeItem(avatarStorageKey(profile.id))
       } catch (storageError) {
-        setError(`The custom photo was saved, but its preset preference could not be cleared: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+        setError(`The custom photo was saved, but its preference could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
       }
       setAvatarFailed(false)
       const nextProfile = { ...profile, profile_photo_url: photoUrl, portal_avatar_key: null }
@@ -3067,6 +3071,7 @@ function DriverPortalPage() {
   }
 
   async function saveAvatarSelection(avatarKey) {
+    if (!canEditPortrait) { setError('Only the signed-in driver can change this portrait.'); return }
     if (!supabase || !profile) { setError('Log in before selecting an avatar.'); return }
     const optimisticProfile = { ...profile, portal_avatar_key: avatarKey, profile_photo_url: null }
     setProfile(optimisticProfile)
@@ -3075,11 +3080,6 @@ function DriverPortalPage() {
     setSavingAvatar(true)
     setError('')
     try {
-      try {
-        window.localStorage.setItem(avatarStorageKey(profile.id), avatarKey)
-      } catch (storageError) {
-        setError(`The selected avatar could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
-      }
       const { error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       const { data, error: avatarError } = await supabase.rpc('set_driver_portal_avatar', {
@@ -3088,10 +3088,18 @@ function DriverPortalPage() {
         p_avatar_key: avatarKey
       })
       if (avatarError) throw avatarError
+      try {
+        window.localStorage.setItem(avatarStorageKey(profile.id), avatarKey)
+        window.localStorage.removeItem(avatarPhotoStorageKey(profile.id))
+      } catch (storageError) {
+        setError(`The selected avatar was saved to your driver profile, but could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
       const nextProfile = { ...optimisticProfile, ...data, portal_avatar_key: avatarKey, profile_photo_url: null }
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
     } catch (avatarError) {
+      setProfile(profile)
+      setPortalDriver(profile)
       setError(avatarError instanceof Error ? avatarError.message : 'The selected avatar could not be saved.')
     } finally {
       setSavingAvatar(false)
@@ -3203,6 +3211,11 @@ function DriverPortalPage() {
   const inspectionStatus = profile.inspection_status
     || (profile.vetting_status === 'Placed' ? 'Confirm inspection record with Weija Desk' : 'Vehicle inspection required before deposit or handover')
   const profilePortraitPath = driverPortraitImage(profile.gender, profile.portal_avatar_key)
+  const canEditPortrait = Boolean(
+    profile.id
+    && portalDriver?.id
+    && String(portalDriver.id) === String(profile.id)
+  )
   const sosMapUrl = sosResult?.google_maps_url || ''
   const sosMessage = `EMERGENCY SOS: ${profile.full_name} needs assistance. Current status: ${statusText}. Live location: ${sosMapUrl}`
   const sosWhatsappUrl = sosResult
@@ -3229,10 +3242,10 @@ function DriverPortalPage() {
                 <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-200/70 bg-[#0d111a]/90 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-amber-200">SELECTED</span>
               </div>
             </div>
-            <label className={`${secondaryButtonClass} cursor-pointer px-3 py-2`}>
+            {canEditPortrait && <label className={`${secondaryButtonClass} cursor-pointer px-3 py-2`}>
               <Camera size={16} /><span>{busy ? 'Saving…' : 'Upload Custom Photo'}</span>
-              <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy || savingAvatar} onChange={uploadProfilePhoto} />
-            </label>
+              <input className="sr-only" type="file" accept="image/*" capture="user" disabled={busy || savingAvatar || !canEditPortrait} onChange={uploadProfilePhoto} />
+            </label>}
           </div>
           <div className="min-w-0 w-full">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Driver Profile</p>
@@ -3248,12 +3261,12 @@ function DriverPortalPage() {
                 ? <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-2 text-xs font-black tracking-[0.08em] text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.18)]"><CircleCheck size={17} />Ibis Mobility & Fleet Services VERIFIED DRIVER</span>
                 : <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${rejected ? 'border-rose-300/50 bg-rose-400/10 text-rose-200' : 'border-slate-400/60 bg-slate-800 text-slate-200'}`}><Clock3 size={16} />{rejected ? 'Application not approved' : 'Under Review'}</span>}
             </div>
-            {profile.gender && <div className="mt-5">
+            {profile.gender && canEditPortrait && <div className="mt-5">
               <p className="text-left text-xs font-bold uppercase tracking-[0.14em] text-slate-400">{profile.gender} Portraits</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {[1, 2, 3].map((number) => {
                   const key = `${profile.gender.toLowerCase()}-${number}`
-                  return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} aria-busy={savingAvatar} onClick={() => saveAvatarSelection(key)} disabled={savingAvatar} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.45)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
+                  return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} aria-busy={savingAvatar} onClick={() => saveAvatarSelection(key)} disabled={!canEditPortrait || savingAvatar} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.45)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
                     <img className="aspect-square w-full object-cover" src={driverPortraitImage(profile.gender, key)} alt={`${profile.gender} ${key.endsWith('-1') ? 'locs' : key.endsWith('-2') ? 'afro' : 'rider'} portrait`} />
                   </button>
                 })}
