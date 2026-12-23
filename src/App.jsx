@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import SignatureCanvas from 'react-signature-canvas'
 import {
@@ -77,6 +77,122 @@ const STANDARD_FLEET_CATALOG = [
   { name: 'Royal 150 Commercial', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc 4-Stroke • Low Fuel Consumption' },
   { name: 'Lifan / Sanya 150 Delivery', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc • Reinforced Carrier Rack' }
 ]
+
+function FleetVehicleVisual({ name = '', category = '', className = '' }) {
+  const rawId = useId()
+  const id = rawId.replace(/:/g, '')
+  const isMotorbike = category === 'Motorbike' || /motorbike|motorcycle|haojue|bajaj|boxer|tvs|honda ace|yamaha|apsonic|royal 150|lifan|sanya/i.test(name)
+  const isElectric = category === 'Electric Vehicle (EV)' || /electric|ev|byd|wuling|nissan leaf|geometry/i.test(`${category} ${name}`)
+  const isSedan = /sedan|corolla|yaris|elantra|kia rio/i.test(name)
+  const bodyGradient = `url(#${id}-body)`
+  const glassGradient = `url(#${id}-glass)`
+  const wheelGradient = `url(#${id}-wheel)`
+  const goldGradient = `url(#${id}-gold)`
+  const floorGradient = `url(#${id}-floor)`
+
+  return (
+    <div aria-hidden="true" className={`relative h-28 overflow-hidden rounded-xl border border-amber-400/15 bg-gradient-to-b from-amber-500/10 via-[#0a0f1a] to-[#060911] ${className}`}>
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 400 112" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id={`${id}-body`} x1="0" y1="0" x2="0.9" y2="1">
+            <stop offset="0" stopColor={isElectric ? '#f5f4ed' : '#87909a'} />
+            <stop offset="0.22" stopColor={isElectric ? '#c8d2d3' : '#343b43'} />
+            <stop offset="0.56" stopColor={isElectric ? '#65717a' : '#111820'} />
+            <stop offset="0.82" stopColor={isElectric ? '#252e37' : '#05090e'} />
+            <stop offset="1" stopColor="#b58a43" />
+          </linearGradient>
+          <linearGradient id={`${id}-glass`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#849aa3" stopOpacity=".88" />
+            <stop offset=".42" stopColor="#273b4b" stopOpacity=".95" />
+            <stop offset="1" stopColor="#090f19" />
+          </linearGradient>
+          <radialGradient id={`${id}-wheel`}>
+            <stop offset="0" stopColor="#d2b778" />
+            <stop offset=".18" stopColor="#7f8790" />
+            <stop offset=".4" stopColor="#252b32" />
+            <stop offset=".72" stopColor="#080b10" />
+            <stop offset="1" stopColor="#454b51" />
+          </radialGradient>
+          <linearGradient id={`${id}-gold`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#805d2e" />
+            <stop offset=".5" stopColor="#ffe7a4" />
+            <stop offset="1" stopColor="#a67936" />
+          </linearGradient>
+          <linearGradient id={`${id}-floor`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#d5aa5c" stopOpacity=".22" />
+            <stop offset="1" stopColor="#d5aa5c" stopOpacity="0" />
+          </linearGradient>
+          <filter id={`${id}-glow`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" />
+          </filter>
+        </defs>
+        <path d="M22 89h356" stroke="#b48b4e" strokeOpacity=".2" />
+        <ellipse cx="204" cy="91" rx="120" ry="10" fill={floorGradient} />
+        <ellipse cx="204" cy="91" rx="78" ry="4" fill="#e1b96d" opacity=".12" filter={`url(#${id}-glow)`} />
+        {!isMotorbike ? (
+          <g>
+            <path d={isSedan
+              ? 'M73 76 80 63 101 56 127 36Q138 27 157 26L231 27Q248 28 264 43L296 55 320 61Q331 64 335 73L331 83 309 87H95L73 83Z'
+              : 'M88 76 94 59 112 52 133 32Q142 24 159 24H226Q241 25 256 39L281 52 308 59Q320 63 324 73L320 83 300 87H105L86 83Z'} fill={bodyGradient} stroke={goldGradient} strokeWidth="1.5" />
+            <path d={isSedan ? 'M127 38Q138 29 157 29H187V53H111ZM194 29H228Q242 30 255 43L265 53H194Z' : 'M139 34Q146 27 160 27H185V51H119ZM192 27H225Q239 28 251 41L261 51H192Z'} fill={glassGradient} stroke="#e9d39f" strokeOpacity=".5" strokeWidth="1" />
+            <path d={isSedan ? 'M190 29v47M111 55h154' : 'M188 27v50M111 53h176'} stroke="#d6b66f" strokeOpacity=".45" />
+            <path d={isSedan ? 'M73 76 85 69 102 69' : 'M87 76 98 68 111 68'} fill="none" stroke="#f6e8c4" strokeWidth="2.2" strokeLinecap="round" />
+            <path d={isElectric ? 'M318 68 329 71 326 76 315 74Z' : 'M320 68 332 71 329 75 318 74Z'} fill={isElectric ? '#8df8ff' : '#fff1c9'} />
+            <path d="M326 71h8" stroke={isElectric ? '#63f5ff' : '#ffe3a1'} strokeWidth="3" filter={`url(#${id}-glow)`} />
+            <path d="M120 59h11M205 58h12" stroke="#f4d893" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M107 84h197" stroke="#080b10" strokeWidth="7" />
+            {[142, 279].map((cx) => (
+              <g key={cx}>
+                <circle cx={cx} cy="80" r="15" fill="#070a0e" stroke="#b48b4e" strokeWidth="1.5" />
+                <circle cx={cx} cy="80" r="10.5" fill={wheelGradient} stroke="#b7c0c4" strokeOpacity=".65" />
+                <circle cx={cx} cy="80" r="3" fill="#d9c18d" />
+                {[0, 60, 120].map((angle) => <path key={angle} d="M0 -8v5" stroke="#e0e3e1" strokeOpacity=".7" strokeWidth="1.4" transform={`translate(${cx} 80) rotate(${angle})`} />)}
+              </g>
+            ))}
+            <path d="M83 84Q194 97 322 83" fill="none" stroke="#e5c783" strokeOpacity=".55" strokeWidth="1" />
+            {isElectric && <path d="M175 58h17" stroke="#76f7ff" strokeWidth="2" strokeLinecap="round" filter={`url(#${id}-glow)`} />}
+          </g>
+        ) : (
+          <g>
+            <path d="M108 82 141 82 167 57 202 55 230 75 270 78" fill="none" stroke="#a9afb2" strokeWidth="4" strokeLinejoin="round" />
+            <path d="M142 81 158 51 185 44 208 51 229 76M168 58 194 76 213 76" fill="none" stroke={goldGradient} strokeWidth="3" strokeLinejoin="round" />
+            <path d="M156 48Q168 37 189 42L203 50 193 60 163 58Z" fill={bodyGradient} stroke={goldGradient} strokeWidth="1.4" />
+            <path d="M169 40 170 30 178 29 182 42" fill="none" stroke="#c5cbd0" strokeWidth="2" />
+            <path d="M203 51 220 49 231 58 223 62 207 59Z" fill={bodyGradient} stroke="#d8ba7a" strokeWidth="1.2" />
+            <path d="M215 47 225 33M211 48 218 31" stroke="#9da5aa" strokeWidth="1.4" />
+            <path d="M113 82 125 76 138 79 143 84" fill="none" stroke="#c6ccd0" strokeWidth="2" />
+            <path d="M264 77 284 71 299 76" fill="none" stroke="#b9c0c2" strokeWidth="2" />
+            <path d="M229 63 248 61 268 69 264 77 240 76Z" fill="#10151a" stroke="#c8a55d" strokeWidth="1.3" />
+            <path d="M111 80 122 81" stroke="#fff1c9" strokeWidth="3" filter={`url(#${id}-glow)`} />
+            {[116, 277].map((cx) => (
+              <g key={cx}>
+                <circle cx={cx} cy="81" r="17" fill="#06090d" stroke="#c29c55" strokeWidth="1.2" />
+                <circle cx={cx} cy="81" r="12" fill="none" stroke="#b8c0c2" strokeOpacity=".8" />
+                <circle cx={cx} cy="81" r="3" fill="#d4bd86" />
+                {[0, 45, 90, 135].map((angle) => <path key={angle} d="M0 -10v7" stroke="#aeb6ba" strokeWidth="1" transform={`translate(${cx} 81) rotate(${angle})`} />)}
+              </g>
+            ))}
+            <path d="M225 77h49" stroke={goldGradient} strokeWidth="2" />
+            <circle cx="112" cy="67" r="4" fill="#fff3d4" stroke="#d0a957" />
+          </g>
+        )}
+        <g transform="translate(0 110) scale(1 -0.25)" opacity=".2" filter={`url(#${id}-glow)`}>
+          {!isMotorbike
+            ? <path d={isSedan
+              ? 'M73 76 80 63 101 56 127 36Q138 27 157 26L231 27Q248 28 264 43L296 55 320 61Q331 64 335 73L331 83 309 87H95L73 83Z'
+              : 'M88 76 94 59 112 52 133 32Q142 24 159 24H226Q241 25 256 39L281 52 308 59Q320 63 324 73L320 83 300 87H105L86 83Z'} fill="#d5aa5c" />
+            : <g fill="none" stroke="#d5aa5c" strokeWidth="5">
+              <path d="M108 82 141 82 167 57 202 55 230 75 270 78M142 81 158 51 185 44 208 51 229 76M156 48Q168 37 189 42L203 50 193 60 163 58" />
+              <circle cx="116" cy="81" r="17" />
+              <circle cx="277" cy="81" r="17" />
+            </g>}
+        </g>
+        <path d="M92 96Q201 102 310 96" fill="none" stroke="#d7b46b" strokeOpacity=".16" strokeWidth="3" />
+      </svg>
+    </div>
+  )
+}
+
 const VEHICLE_INVENTORY_FALLBACK_MESSAGE = 'Live vehicle inventory is temporarily unavailable. You can still choose the general compact-vehicle option.'
 const IBIS_WHATSAPP_NUMBER = '233592867978'
 const APPLY_SUPPORT_WHATSAPP_URL = 'https://wa.me/233592867978?text=Hello%20Ibis%20Mobility%20%26%20Fleet%20Services%2C%20I%20have%20a%20question%20about%20applying%20for%20a%20Work%20%26%20Pay%20vehicle.'
@@ -1905,14 +2021,21 @@ function ApplyPage() {
               <button
                 type="button"
                 aria-pressed={!selectedVehicleId}
-                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 ${!selectedVehicleId ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
+                className={`relative mt-3 flex w-full flex-col gap-3 rounded-2xl border p-3 text-left text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 sm:p-4 ${!selectedVehicleId ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/10' : 'border-slate-700 bg-[#0F172A]/90 hover:border-amber-400/60'}`}
                 onClick={() => chooseVehicle(null)}
               >
-                <span>
-                  <span className="block text-base font-bold leading-relaxed sm:text-lg">{anyAvailableLabel}</span>
-                  <span className="mt-1 block text-sm leading-relaxed text-slate-300">Match me with the fastest available unit</span>
+                <FleetVehicleVisual
+                  name={anyAvailableLabel}
+                  category={fleetCategory === 'Electric Vehicles (EV)' ? 'Electric Vehicle (EV)' : fleetCategory === 'Motorbikes (Work & Pay)' ? 'Motorbike' : 'Compact Car'}
+                  className="w-full"
+                />
+                <span className="flex w-full items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block text-base font-bold leading-relaxed sm:text-lg">{anyAvailableLabel}</span>
+                    <span className="mt-1 block text-sm leading-relaxed text-slate-300">Match me with the fastest available unit</span>
+                  </span>
+                  {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
                 </span>
-                {!selectedVehicleId && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950"><Check size={15} aria-hidden="true" /></span>}
               </button>
               <div className="mt-5">
                 <h2 className="text-base font-bold leading-relaxed text-amber-300">Standard Fleet Models &amp; Specs Catalog</h2>
@@ -1947,7 +2070,8 @@ function ApplyPage() {
                 <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                   {filteredModels.map((model) => {
                     const selected = selectedCatalogModel?.name === model.name
-                    return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-4 text-left transition ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
+                    return <button key={model.name} type="button" aria-pressed={selected} onClick={() => chooseCatalogModel(model)} className={`w-full rounded-xl border p-3 text-left transition sm:p-4 ${selected ? 'border-amber-400 bg-amber-400/10' : 'border-slate-700 bg-[#080E1E] hover:border-amber-400/60'}`}>
+                      <FleetVehicleVisual name={model.name} category={model.category} className="w-full" />
                       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-base font-bold leading-relaxed text-white sm:text-lg">{model?.name || 'Fleet Model'}</p><p className="mt-1 text-sm leading-relaxed text-slate-300">{model?.category || 'Compact Car'}</p></div><span className="shrink-0 whitespace-nowrap rounded-full border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm font-bold text-slate-100">{vehicleCondition}</span></div>
                       <p className="mt-3 text-sm leading-relaxed text-slate-200">{model?.specs || 'Specifications confirmed upon lot match.'}</p>
                       <p className="mt-3 text-sm font-semibold leading-relaxed text-amber-300">Rates &amp; Deposit Confirmed Upon Lot Match</p>
