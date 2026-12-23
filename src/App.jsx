@@ -110,6 +110,25 @@ function mergeTraffitechCameras(remoteCameras) {
   return [...camerasByLocation.values()]
 }
 
+const GREATER_ACCRA_RADAR_SECTORS = [
+  { id: 'weija', label: 'Weija-Gbawe / McCarthy Hill', match: /weija|mccarthy/i },
+  { id: 'n1', label: 'N1 George Walker Bush Hwy', match: /n1|george walker bush|apenkwa|achimota|mallam/i },
+  { id: 'tema-motorway', label: 'Tema Motorway', match: /tema|motorway/i },
+  { id: 'spintex', label: 'Spintex Rd', match: /spintex/i },
+  { id: 'circle', label: 'Circle Interchange', match: /circle|ring road central/i },
+  { id: '37-military', label: '37 Military Hospital', match: /37 military|military hospital/i }
+]
+
+function driverPortraitImage(gender, portraitKey) {
+  const styles = { '1': 'locs', '2': 'afro', '3': 'rider', locs: 'locs', afro: 'afro', rider: 'rider' }
+  const normalizedGender = String(gender || '').toLocaleLowerCase()
+  const selection = String(portraitKey || '').split('-').pop()
+  const style = styles[selection]
+  return ['female', 'male'].includes(normalizedGender) && style
+    ? `/avatars/${normalizedGender}-${style}.png`
+    : null
+}
+
 function playCameraProximityChime(audioContext) {
   if (!audioContext || audioContext.state !== 'running') return false
   const now = audioContext.currentTime
@@ -2165,6 +2184,9 @@ function DriverPortalPage() {
   const [cameras, setCameras] = useState(TRAFFITECH_CAMERA_FALLBACKS)
   const [radarMessage, setRadarMessage] = useState('')
   const [radarError, setRadarError] = useState('')
+  const [lockedSectorId, setLockedSectorId] = useState('')
+  const [expandedProgressStep, setExpandedProgressStep] = useState('')
+  const [showContractBreakdown, setShowContractBreakdown] = useState(false)
   const [cameraName, setCameraName] = useState('')
   const [speedZone, setSpeedZone] = useState('town')
   const [reportingCamera, setReportingCamera] = useState(false)
@@ -2243,6 +2265,9 @@ function DriverPortalPage() {
       setPortalDriver(null)
       setPin('')
       setGps(null)
+      setLockedSectorId('')
+      setExpandedProgressStep('')
+      setShowContractBreakdown(false)
       setSosResult(null)
       setSosConfirmation(false)
       alertedCameraIds.current.clear()
@@ -2305,8 +2330,9 @@ function DriverPortalPage() {
 
   useEffect(() => {
     if (!profile?.id) return undefined
+    setGps(null)
     if (!navigator.geolocation) {
-      setGpsError('Location services are unavailable in this browser.')
+      setGpsError('Device GPS is unavailable; the radar is using a verified Greater Accra sector.')
       return undefined
     }
     setGpsError('')
@@ -2322,13 +2348,14 @@ function DriverPortalPage() {
       },
       (locationError) => {
         const messages = {
-          1: 'Location permission is needed for the live camera radar and SOS location.',
-          2: 'Your current location could not be determined. Check device location settings.',
-          3: 'GPS is taking too long to respond. Keep this page open and try again.'
+          1: 'Location permission is unavailable; the radar is using a verified Greater Accra sector.',
+          2: 'Device location could not be determined; the radar is using a verified Greater Accra sector.',
+          3: 'Device GPS timed out; the radar is using a verified Greater Accra sector.'
         }
+        setGps(null)
         setGpsError(messages[locationError.code] || 'Live location is currently unavailable.')
       },
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 6000 }
     )
     return () => navigator.geolocation.clearWatch(watchId)
   }, [profile?.id, gpsRefreshKey])
@@ -2662,21 +2689,64 @@ function DriverPortalPage() {
   const rejected = profile.vetting_status === 'Rejected'
   const statusText = profile.vetting_status || 'Pending'
   const maskedCard = profile.ghana_card ? `GHA-•••••••••-${String(profile.ghana_card).slice(-1)}` : 'Ghana Card on file'
-  const cameraDistances = gps && Number.isFinite(gps.accuracy) && gps.accuracy <= 120
-    ? cameras.map((camera) => ({
+  const sectorChoices = GREATER_ACCRA_RADAR_SECTORS.map((sector) => ({
+    ...sector,
+    checkpoint: cameras.find((camera) => camera.verified === true
+      && camera.latitude != null
+      && camera.longitude != null
+      && Number.isFinite(Number(camera.latitude))
+      && Number.isFinite(Number(camera.longitude))
+      && sector.match.test(camera.location_name))
+  })).filter((sector) => sector.checkpoint)
+  const activeSector = sectorChoices.find((sector) => sector.id === lockedSectorId)
+    || (!gps ? sectorChoices[0] : null)
+  const radarPosition = activeSector
+    ? { latitude: Number(activeSector.checkpoint.latitude), longitude: Number(activeSector.checkpoint.longitude) }
+    : gps
+  const verifiedCameras = cameras.filter((camera) => camera.verified === true
+    && camera.latitude != null
+    && camera.longitude != null
+    && Number.isFinite(Number(camera.latitude))
+    && Number.isFinite(Number(camera.longitude)))
+  const cameraDistances = radarPosition
+    ? verifiedCameras.map((camera) => ({
       ...camera,
-      distanceMeters: haversineDistanceMeters(gps.latitude, gps.longitude, Number(camera.latitude), Number(camera.longitude))
+      distanceMeters: haversineDistanceMeters(radarPosition.latitude, radarPosition.longitude, Number(camera.latitude), Number(camera.longitude))
     })).sort((first, second) => first.distanceMeters - second.distanceMeters)
     : []
-  const nearestCamera = cameraDistances.find((camera) => camera.distanceMeters <= 400)
+  const nearestCamera = gps && Number.isFinite(gps.accuracy) && gps.accuracy <= 120
+    ? verifiedCameras.map((camera) => ({
+      ...camera,
+      distanceMeters: haversineDistanceMeters(gps.latitude, gps.longitude, Number(camera.latitude), Number(camera.longitude))
+    })).find((camera) => camera.distanceMeters <= 400)
+    : null
   const nearestCheckpoint = cameraDistances[0]
-  const nearestBearing = nearestCheckpoint && gps
-    ? initialBearingDegrees(gps.latitude, gps.longitude, Number(nearestCheckpoint.latitude), Number(nearestCheckpoint.longitude))
+  const nearestBearing = nearestCheckpoint && radarPosition
+    ? initialBearingDegrees(radarPosition.latitude, radarPosition.longitude, Number(nearestCheckpoint.latitude), Number(nearestCheckpoint.longitude))
     : null
   const currentSpeedLimit = speedZone === 'town' ? 50 : 90
   const canPinCamera = ['Verified', 'Placed'].includes(profile.vetting_status)
     && gps
+    && Number.isFinite(gps.accuracy)
+    && gps.accuracy <= 120
     && !(gps.speedKmh != null && gps.speedKmh > 5)
+  const vehicleCategory = profile.vehicle_category || 'Compact Car'
+  const baselineTerms = vehicleCategory === 'Motorbike'
+    ? { initial_deposit: 1500, weekly_rate: 350, contract_duration_months: 12 }
+    : ['Electric Vehicle (EV)', 'EV / Hybrid'].includes(vehicleCategory)
+      ? { initial_deposit: 4500, weekly_rate: 900, contract_duration_months: 36 }
+      : { initial_deposit: 3500, weekly_rate: 750, contract_duration_months: 36 }
+  const vehicleTerms = profile.vehicle_terms || baselineTerms
+  const depositText = vehicleTerms.initial_deposit == null ? 'Not set' : `GHS ${money(vehicleTerms.initial_deposit)}`
+  const weeklyRateText = `GHS ${money(vehicleTerms.weekly_rate)}/wk`
+  const contractDuration = vehicleTerms.contract_duration_months ?? baselineTerms.contract_duration_months
+  const cardStatus = profile.ghana_card_verification_status
+    || (profile.ghana_card_verified === true ? 'Verified' : profile.ghana_card ? 'On file · verification pending' : 'Not provided')
+  const guarantorStatus = profile.guarantor_verification_status
+    || (profile.has_two_guarantors ? 'Submitted · verification pending' : 'Not confirmed')
+  const inspectionStatus = profile.inspection_status
+    || (profile.vetting_status === 'Placed' ? 'Confirm inspection record with Weija Desk' : 'Vehicle inspection required before deposit or handover')
+  const profilePortraitPath = driverPortraitImage(profile.gender, profile.portal_avatar_key)
   const sosMapUrl = sosResult?.google_maps_url || ''
   const sosMessage = `EMERGENCY SOS: ${profile.full_name} needs assistance. Current status: ${statusText}. Live location: ${sosMapUrl}`
   const sosWhatsappUrl = sosResult
@@ -2689,7 +2759,7 @@ function DriverPortalPage() {
 
   return <Shell title="Driver Portal">
     <main className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-12">
-      <div className="space-y-5 lg:col-span-4">
+      <div className="self-start space-y-5 lg:sticky lg:top-24 lg:col-span-4">
       <section className="overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-800 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-7">
         <div className="flex flex-col items-center gap-5 text-center">
           <div className="flex shrink-0 flex-col items-center gap-3">
@@ -2697,8 +2767,8 @@ function DriverPortalPage() {
               <div className="relative h-full w-full overflow-hidden rounded-full border border-amber-200/70 bg-slate-900">
                 {profile.profile_photo_url && !avatarFailed
                   ? <img className="h-full w-full object-cover" src={profile.profile_photo_url} alt={`${profile.full_name} profile`} onError={() => setAvatarFailed(true)} />
-                  : profile.portal_avatar_key
-                    ? <img className="h-full w-full object-cover" src={`/avatars/${profile.portal_avatar_key}.svg`} alt={`${profile.gender} driver avatar`} />
+                  : profilePortraitPath
+                    ? <img className="h-full w-full object-cover" src={profilePortraitPath} alt={`${profile.gender} driver portrait`} />
                     : <UserRound className="absolute inset-0 m-auto text-amber-300" size={62} aria-hidden="true" />}
                 <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-200/70 bg-[#0d111a]/90 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-amber-200">BEST MATCH</span>
               </div>
@@ -2728,7 +2798,7 @@ function DriverPortalPage() {
                 {[1, 2, 3].map((number) => {
                   const key = `${profile.gender.toLowerCase()}-${number}`
                   return <button key={key} type="button" aria-label={`Select ${profile.gender} portrait ${number}`} aria-pressed={profile.portal_avatar_key === key} onClick={() => saveAvatarSelection(key)} disabled={busy} className={`overflow-hidden rounded-xl border-2 transition ${profile.portal_avatar_key === key ? 'border-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : 'border-slate-700 hover:border-amber-400/60'}`}>
-                    <img className="aspect-square w-full object-cover" src={`/avatars/${key}.svg`} alt="" />
+                    <img className="aspect-square w-full object-cover" src={driverPortraitImage(profile.gender, key)} alt={`${profile.gender} ${key.endsWith('-1') ? 'locs' : key.endsWith('-2') ? 'afro' : 'rider'} portrait`} />
                   </button>
                 })}
               </div>
@@ -2752,24 +2822,24 @@ function DriverPortalPage() {
       <section className="rounded-2xl border border-slate-700/80 bg-[#0F172A]/95 p-5 text-white shadow-lg sm:p-6">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Your Progress</h2><button type="button" className={`${secondaryButtonClass} px-3 py-2`} onClick={refreshProfile} disabled={busy}><RefreshCw size={15} />{busy ? 'Refreshing…' : 'Refresh Status'}</button></div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <PortalProgressStep number="01" title="Application Received" state="complete" detail="Your application is in our system." />
-          <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} />
-          <PortalProgressStep number="03" title="Lot Assignment & Handover" state={profile.vetting_status === 'Placed' ? 'complete' : profile.vetting_status === 'Verified' ? 'active' : 'waiting'} detail={profile.vetting_status === 'Placed' ? 'Your vehicle handover is recorded.' : profile.vetting_status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} />
+          <PortalProgressStep number="01" title="Application Received" state="complete" detail="Your application is in our system." expanded={expandedProgressStep === '01'} onClick={() => setExpandedProgressStep((current) => current === '01' ? '' : '01')} details={[`Application status: ${statusText}`, `Ghana Card: ${cardStatus}`, `Guarantors: ${guarantorStatus}`]} />
+          <PortalProgressStep number="02" title="Ghana Card & Video Vetting" state={verified ? 'complete' : rejected ? 'rejected' : 'active'} detail={verified ? 'Identity and eligibility checks completed.' : rejected ? 'Review completed.' : 'Our team is reviewing your documents.'} expanded={expandedProgressStep === '02'} onClick={() => setExpandedProgressStep((current) => current === '02' ? '' : '02')} details={[`Ghana Card: ${cardStatus}`, `Guarantors: ${guarantorStatus}`, `Vetting status: ${statusText}`]} />
+          <PortalProgressStep number="03" title="Lot Assignment & Handover" state={profile.vetting_status === 'Placed' ? 'complete' : profile.vetting_status === 'Verified' ? 'active' : 'waiting'} detail={profile.vetting_status === 'Placed' ? 'Your vehicle handover is recorded.' : profile.vetting_status === 'Verified' ? 'You are verified and awaiting assignment.' : 'Available after successful vetting.'} expanded={expandedProgressStep === '03'} onClick={() => setExpandedProgressStep((current) => current === '03' ? '' : '03')} details={[`Assignment status: ${statusText}`, `Weija Desk inspection: ${inspectionStatus}`, 'Onboarding deposits are paid at the dealership only after vehicle inspection.']} />
         </div>
         {rejected && <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm leading-relaxed text-rose-100">Your application was not approved at this time. Contact the Ibis Mobility & Fleet Services desk if you need help or would like clarification.</div>}
       </section>
 
-      <section className="rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
+      <section className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
-            <div className={`traffitech-radar relative rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-2.5 text-cyan-200 ${gps ? 'is-active' : ''}`}><span className="traffitech-radar-pulse" aria-hidden="true" /><ShieldCheck size={22} aria-hidden="true" /></div>
+            <div className={`traffitech-radar relative rounded-xl border border-amber-300/30 bg-amber-400/10 p-2.5 text-amber-200 ${gps || activeSector ? 'is-active' : ''}`}><span className="traffitech-radar-pulse" style={{ borderColor: 'rgba(251,191,36,0.8)' }} aria-hidden="true" /><ShieldCheck size={22} aria-hidden="true" /></div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">TraffiTech-GH Driver Shield</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">TraffiTech-GH Driver Shield</p>
               <h2 className="mt-1 text-lg font-bold">400-Meter GPS Camera Radar</h2>
-              <p className="mt-1 text-sm leading-relaxed text-slate-300">Live proximity alerts use your device GPS. Always follow posted signs and road rules.</p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-300">Live proximity alerts use device GPS when available; verified sector locks keep the radar active indoors. Always follow posted signs and road rules.</p>
             </div>
           </div>
-          <button type="button" onClick={enableProximitySound} className="inline-flex shrink-0 items-center justify-center rounded-lg border border-cyan-300/40 bg-cyan-400/10 px-3 py-2 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-300/30">
+          <button type="button" onClick={enableProximitySound} className="inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-400/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/30">
             {soundEnabled ? 'Proximity Chime Enabled' : 'Enable Proximity Chime'}
           </button>
         </div>
@@ -2778,38 +2848,47 @@ function DriverPortalPage() {
             <p className="mb-3 text-center text-xs font-black uppercase tracking-[0.18em] text-amber-200">Live 400m Perimeter Radar</p>
             <PerimeterRadar checkpoint={nearestCheckpoint} bearing={nearestBearing} />
           </div>
-          <aside className="grid gap-2 rounded-xl border border-cyan-300/20 bg-[#080E1E] p-4" aria-label="Live telemetry readout">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-200">Live Telemetry</p>
-            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">GPS Status / Zone</p><p className="mt-1 text-sm font-semibold text-white">{gps ? `${gps.accuracy <= 120 ? 'Locked' : 'Weak Fix'} · ${nearestCheckpoint?.corridor || profile.area || 'Greater Accra'}` : 'Waiting for GPS'}</p></div>
-            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Nearest Checkpoint</p><p className="mt-1 text-sm font-semibold text-white">{nearestCheckpoint ? `${nearestCheckpoint.location_name} · ${Math.round(nearestCheckpoint.distanceMeters)}m` : 'No accurate fix'}</p></div>
-            <div className="grid grid-cols-2 gap-3">
+          <aside className="grid gap-2 rounded-xl border border-amber-300/20 bg-[#080E1E] p-4" aria-label="Live telemetry readout">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-amber-200">Live Telemetry</p>
+            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Zone</p><p className="mt-1 text-sm font-semibold text-white">{activeSector?.label || nearestCheckpoint?.corridor || profile.area || 'Greater Accra'}</p></div>
+            <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Nearest Checkpoint</p><p className="mt-1 text-sm font-semibold text-white">{nearestCheckpoint ? `${nearestCheckpoint.location_name} · ${Math.round(nearestCheckpoint.distanceMeters)}m` : 'No verified checkpoint available'}</p></div>
+            <div className="grid grid-cols-3 gap-2">
               <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Speed</p><p className="mt-1 text-lg font-black tabular-nums text-white">{gps?.speedKmh == null ? '—' : gps.speedKmh}<span className="ml-1 text-xs font-semibold text-slate-400">km/h</span></p></div>
               <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Bearing</p><p className="mt-1 text-lg font-black tabular-nums text-white">{nearestBearing == null ? '—' : Math.round(nearestBearing)}°</p></div>
+              <div><p className="text-[10px] uppercase tracking-wide text-slate-400">Speed Limit</p><p className="mt-1 text-lg font-black tabular-nums text-white">{currentSpeedLimit}<span className="ml-1 text-xs font-semibold text-slate-400">km/h</span></p></div>
             </div>
-            <button type="button" className="mt-1 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20" onClick={() => { setGps(null); setGpsRefreshKey((current) => current + 1) }}>Enable / Re-Lock GPS</button>
-            <button type="button" className="rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10" onClick={enableProximitySound}>{soundEnabled ? 'Sonar: On' : 'Sonar: Off'}</button>
+            <p className="text-xs text-slate-400">{gps ? `${gps.accuracy <= 120 ? 'Device GPS locked' : 'Device GPS weak fix'}${gps.accuracy == null ? '' : ` · ±${Math.round(gps.accuracy)}m`}` : activeSector ? 'Using verified sector reference · no live GPS fix' : 'Waiting for GPS or a verified sector'}</p>
+            <button type="button" className="mt-1 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20" onClick={() => { setLockedSectorId(''); setGps(null); setGpsRefreshKey((current) => current + 1) }}>Enable / Re-Lock GPS</button>
+            <button type="button" className="rounded-lg border border-amber-300/30 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-400/10" onClick={enableProximitySound}>{soundEnabled ? 'Sonar: On' : 'Sonar: Off'}</button>
           </aside>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {[{ id: 'town', label: 'Town · 50 km/h' }, { id: 'highway', label: 'Highway · 90 km/h' }].map((zone) => <button key={zone.id} type="button" aria-pressed={speedZone === zone.id} onClick={() => setSpeedZone(zone.id)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/25 ${speedZone === zone.id ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{zone.label}</button>)}
-          <span className="text-xs text-slate-400">Advisory limit {currentSpeedLimit} km/h · {gps?.accuracy != null ? `GPS ±${Math.round(gps.accuracy)}m` : 'Awaiting GPS fix'}</span>
+          <label className="grid gap-1 text-xs font-semibold text-amber-100">
+            <span>Lock Greater Accra Sector</span>
+            <select className="min-h-10 rounded-lg border border-amber-400/40 bg-[#080E1E] px-3 py-2 text-xs text-white focus:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-300/30" value={activeSector?.id || ''} onChange={(event) => setLockedSectorId(event.target.value)}>
+              {gps && <option value="">Use live device GPS</option>}
+              {sectorChoices.map((sector) => <option key={sector.id} value={sector.id}>{sector.label} · {sector.checkpoint.location_name}</option>)}
+            </select>
+          </label>
+          <span className="text-xs text-slate-400">Advisory limit {currentSpeedLimit} km/h · {gps?.accuracy != null ? `GPS ±${Math.round(gps.accuracy)}m` : activeSector ? 'Verified sector reference' : 'Awaiting GPS fix'}</span>
         </div>
 
-        <div className="mt-4 rounded-xl border border-cyan-400/20 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-bold text-cyan-100">Nearby Camera Hotspots</h3>
-            {gps && <span className="text-xs font-semibold text-slate-400">Sorted live distance</span>}
+        <div className="mt-5 border-t border-amber-400/20 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-amber-100">Nearby Camera Hotspots</h3>
+            <span className="text-xs font-semibold text-slate-400">{gps && !activeSector ? 'Sorted by live GPS distance' : activeSector ? 'Sorted from verified sector reference' : 'Verified checkpoints'}</span>
           </div>
           {cameraDistances.length ? <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {cameraDistances.slice(0, 8).map((camera) => <div key={camera.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-[#080E1E] px-3 py-2.5">
               <div className="min-w-0"><p className="truncate text-sm font-bold text-white">{camera.location_name}</p><p className="mt-1 text-xs text-slate-400">{camera.corridor || 'Accra corridor'} · {camera.speed_limit_kmh || 50} km/h</p></div>
-              {gps && Number.isFinite(gps.accuracy) && gps.accuracy <= 120 && <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${camera.distanceMeters <= 400 ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}`}>{camera.distanceMeters < 1000 ? `${Math.round(camera.distanceMeters)}m` : `${(camera.distanceMeters / 1000).toFixed(1)}km`}</span>}
+              <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${camera.distanceMeters <= 400 ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}`}>{camera.distanceMeters < 1000 ? `${Math.round(camera.distanceMeters)}m` : `${(camera.distanceMeters / 1000).toFixed(1)}km`}</span>
             </div>)}
-          </div> : <p className="mt-3 text-sm text-slate-400">Allow live GPS to sort hotspots by distance from your location.</p>}
+          </div> : <p className="mt-3 text-sm text-slate-400">No verified checkpoints are available in the selected area.</p>}
         </div>
 
         {gpsError && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{gpsError}</p>}
-        {radarMessage && <p role="status" className="mt-3 rounded-lg border border-cyan-400/25 bg-cyan-400/10 p-3 text-sm text-cyan-100">{radarMessage}</p>}
+        {radarMessage && <p role="status" className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-sm text-amber-100">{radarMessage}</p>}
         {soundError && <p role="status" className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{soundError}</p>}
         {nearestCamera && <div role="alert" aria-live="assertive" className="mt-4 animate-pulse rounded-xl border-2 border-amber-300 bg-amber-400 px-4 py-4 text-center text-base font-black leading-relaxed text-slate-950 shadow-[0_0_26px_rgba(251,191,36,0.28)] sm:text-lg">
           TRAFFITECH CAMERA AHEAD — {Math.round(nearestCamera.distanceMeters)}m ({nearestCamera.location_name} • Limit: {nearestCamera.speed_limit_kmh} km/h)
@@ -2835,13 +2914,13 @@ function DriverPortalPage() {
           {radarError && <p role="alert" className="mt-2 text-sm text-rose-300">{radarError}</p>}
         </div>
 
-        <div className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
-          <h3 className="text-sm font-bold text-cyan-100">GPS-MTTD Anti-Scam Checklist</h3>
+        <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4">
+          <h3 className="text-sm font-bold text-amber-100">GPS-MTTD Anti-Scam Checklist</h3>
           <ul className="mt-2 grid gap-2 text-xs leading-relaxed text-slate-300 sm:grid-cols-2">
-            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Confirm posted road signs; camera reports are advisory and may be outdated.</li>
-            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Never pay a roadside penalty through an unsolicited link or personal mobile-money number.</li>
-            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Use official Ghana Police channels to verify any enforcement notice.</li>
-            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-cyan-300" />Do not handle your phone while driving; pull over or ask a passenger to report.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-amber-300" />Confirm posted road signs; camera reports are advisory and may be outdated.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-amber-300" />Never pay a roadside penalty through an unsolicited link or personal mobile-money number.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-amber-300" />Use official Ghana Police channels to verify any enforcement notice.</li>
+            <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-amber-300" />Do not handle your phone while driving; pull over or ask a passenger to report.</li>
           </ul>
         </div>
       </section>
@@ -2884,27 +2963,19 @@ function DriverPortalPage() {
         <div className="flex items-center gap-2 text-navy"><CarFront className="text-amber-700" /><h2 className="text-lg font-bold">Selected Vehicle &amp; Terms</h2></div>
         <p className="mt-3 font-semibold text-slate-800">{profile.preferred_vehicle || ANY_AVAILABLE_VEHICLE}</p>
         <div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900">{profile.vehicle_category || 'Compact Car'}</span><span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{profile.vehicle_condition || 'Slightly Used'}</span>{profile.vehicle_category === 'Electric Vehicle (EV)' && <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">EV Charging: {profile.ev_charging_ready ? 'Ready' : 'Not Confirmed'}</span>}</div>
-        {(() => {
-          const category = profile.vehicle_category || 'Compact Car'
-          const baselineTerms = category === 'Motorbike'
-            ? { deposit: 1500, weeklyRate: 350, duration: 12 }
-            : ['Electric Vehicle (EV)', 'EV / Hybrid'].includes(category)
-              ? { deposit: 4500, weeklyRate: 900, duration: 36 }
-              : { deposit: 3500, weeklyRate: 750, duration: 36 }
-          const terms = profile.vehicle_terms
-          const deposit = terms
-            ? terms.initial_deposit == null ? 'Not set' : `GHS ${money(terms.initial_deposit)}`
-            : `GHS ${money(baselineTerms.deposit)}`
-          const weeklyRate = terms ? `GHS ${money(terms.weekly_rate)}/wk` : `GHS ${money(baselineTerms.weeklyRate)}/wk`
-          const duration = terms?.contract_duration_months ?? baselineTerms.duration
-          return (
-            <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Deposit</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{deposit}</p></div>
-              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Weekly Rate</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{weeklyRate}</p></div>
-              <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Duration</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{duration} Months</p></div>
-            </div>
-          )
-        })()}
+        <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Deposit</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{depositText}</p></div>
+          <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Weekly Rate</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{weeklyRateText}</p></div>
+          <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-[#29200f] to-[#111827] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80 sm:text-xs">Duration</p><p className="mt-1 text-sm font-black tabular-nums text-amber-100 sm:text-base">{contractDuration} Months</p></div>
+        </div>
+        <button type="button" className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-amber-700/40 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-950 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/30" aria-expanded={showContractBreakdown} aria-controls="contract-remittance-breakdown" onClick={() => setShowContractBreakdown((visible) => !visible)}>
+          {showContractBreakdown ? 'Hide Contract & Remittance Breakdown' : 'View Contract & Remittance Breakdown'}
+        </button>
+        {showContractBreakdown && <div id="contract-remittance-breakdown" className="mt-3 space-y-3 rounded-xl border border-amber-400/30 bg-[#111827] p-4 text-sm text-slate-100" role="region" aria-label="Contract and remittance breakdown">
+          <div><h3 className="font-bold text-amber-200">Weekly payment schedule</h3><p className="mt-1 leading-relaxed">{weeklyRateText} per week for the listed {contractDuration}-month term. Confirm the first due date and remittance method in your signed agreement.</p></div>
+          <div><h3 className="font-bold text-amber-200">Maintenance coverage</h3><p className="mt-1 leading-relaxed">Coverage is not recorded in your driver profile. Refer to your signed vehicle agreement or confirm the coverage with the Weija Operations Desk.</p></div>
+          <div><h3 className="font-bold text-amber-200">Ownership transfer</h3><p className="mt-1 leading-relaxed">Transfer conditions are contract-specific and are not recorded in your driver profile. Confirm the applicable terms in your signed agreement.</p></div>
+        </div>}
       </section>
 
       </div>
@@ -2912,7 +2983,7 @@ function DriverPortalPage() {
   </Shell>
 }
 
-function PortalProgressStep({ number, title, state, detail }) {
+function PortalProgressStep({ number, title, state, detail, expanded = false, onClick, details = [] }) {
   const colors = {
     complete: 'border-emerald-400/50 bg-emerald-400/10 text-emerald-200',
     active: 'border-amber-400/60 bg-amber-400/10 text-amber-100',
@@ -2920,9 +2991,20 @@ function PortalProgressStep({ number, title, state, detail }) {
     waiting: 'border-slate-700 bg-slate-900/60 text-slate-400'
   }
   const marker = state === 'complete' ? <Check size={16} /> : state === 'rejected' ? <X size={16} /> : number
+  const contents = <>
+    <span className="flex items-center gap-2"><span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-black/20 text-xs font-bold">{marker}</span><span className="text-sm font-bold">{title}</span></span>
+    <span className="mt-2 block text-xs leading-relaxed opacity-90">{detail}</span>
+  </>
   return <div className={`rounded-xl border p-4 ${colors[state]}`}>
-    <div className="flex items-center gap-2"><span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-black/20 text-xs font-bold">{marker}</span><h3 className="text-sm font-bold">{title}</h3></div>
-    <p className="mt-2 text-xs leading-relaxed opacity-80">{detail}</p>
+    {onClick
+      ? <button type="button" className="w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300" onClick={onClick} aria-expanded={expanded} aria-controls={`progress-details-${number}`}>
+        {contents}
+        <span className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-amber-200">{expanded ? 'Hide checklist' : 'View checklist'}</span>
+      </button>
+      : contents}
+    {onClick && <ul id={`progress-details-${number}`} hidden={!expanded} className="mt-3 space-y-2 border-t border-white/10 pt-3 text-xs leading-relaxed text-white">
+      {details.map((item) => <li key={item} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />{item}</li>)}
+    </ul>}
   </div>
 }
 
@@ -3327,9 +3409,9 @@ function AdminPage() {
 }
 
 function PerimeterRadar({ checkpoint, bearing }) {
-  const radius = checkpoint ? Math.min(43, Math.max(12, checkpoint.distanceMeters / 400 * 43)) : 0
+  const radius = checkpoint ? Math.min(43, checkpoint.distanceMeters / 400 * 43) : 0
   const radians = (bearing || 0) * Math.PI / 180
-  const contactStyle = checkpoint && bearing != null
+  const contactStyle = checkpoint && checkpoint.distanceMeters > 1 && bearing != null
     ? { left: `${50 + Math.sin(radians) * radius}%`, top: `${50 - Math.cos(radians) * radius}%` }
     : undefined
 
