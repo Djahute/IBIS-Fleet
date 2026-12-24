@@ -174,8 +174,8 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
-      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-full w-full object-contain" />
+    <div className={`${large ? 'h-44 sm:h-48' : inventory ? 'h-40' : compact ? 'h-28' : 'h-32'} flex items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-[88%] w-[88%] object-contain" />
     </div>
   )
 }
@@ -1473,16 +1473,16 @@ function WelcomeLanding() {
   return (
     <Shell title="Executive Ownership">
       <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-3 sm:px-6 sm:py-4">
-        <div role="region" aria-labelledby="home-hero-heading" className="relative isolate overflow-hidden p-3 text-center">
+        <div role="region" aria-labelledby="home-hero-heading" className="relative isolate overflow-hidden px-3 pt-2 pb-3 text-center">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(245,158,11,0.16)_0%,transparent_65%)]" />
           <div className="relative z-10">
-            <img className="mx-auto h-36 w-36 object-contain drop-shadow-[0_16px_32px_rgba(245,158,11,0.22)] sm:h-40 sm:w-40" src="/ibis-emblem-5d.png" alt="Ibis Mobility & Fleet Services shield crest" />
-            <h1 id="home-hero-heading" className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight sm:text-4xl">
+            <img className="mx-auto h-32 w-32 object-contain drop-shadow-[0_14px_28px_rgba(245,158,11,0.24)] sm:h-36 sm:w-36" src="/ibis-emblem-5d.png" alt="Ibis Mobility & Fleet Services shield crest" />
+            <h1 id="home-hero-heading" className="mx-auto mt-1 max-w-3xl text-2xl font-black leading-tight sm:text-4xl">
               <span className="block bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-transparent">Drive to Own or Monetize</span>
               <span className="block text-white">Your Fleet in Greater Accra</span>
             </h1>
-            <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade Work-and-Pay (Rent-to-Own) and Asset Placement across Compact Cars, EVs, and Motorbikes.</p>
-            <div className="mx-auto mt-3 flex flex-wrap items-center justify-center gap-2">
+            <p className="mx-auto mt-1 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade Work-and-Pay (Rent-to-Own) and Asset Placement across Compact Cars, EVs, and Motorbikes.</p>
+            <div className="mx-auto mt-2 flex flex-wrap items-center justify-center gap-2">
               <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:brightness-110" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
               <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/list-vehicle">List Asset</Link>
               <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/driver-portal">Driver Portal</Link>
@@ -1506,8 +1506,8 @@ function WelcomeLanding() {
                 className="flex min-w-0 flex-col rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-3 text-left transition hover:border-amber-400/50"
               >
                 <span className="block truncate whitespace-nowrap text-[10px] font-bold leading-tight text-slate-100 sm:text-[11px]">{label} <span className="text-amber-300">· From GHS {money(rate || baseline)}/wk · Rent-to-Own</span></span>
-                <span className="mt-2 flex h-24 items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] p-1 sm:h-24">
-                  <img className="h-full w-full object-contain" src={image} alt="" loading="lazy" />
+                <span className="mt-2 flex h-36 w-full items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] sm:h-40">
+                  <img className="h-full w-[86%] max-w-[270px] scale-110 object-contain" src={image} alt="" loading="lazy" />
                 </span>
                 <span className="mt-1 block truncate text-center text-[9px] leading-tight text-slate-400 sm:text-[10px]">{specs}</span>
                 <span className="mt-2 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
