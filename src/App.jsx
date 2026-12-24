@@ -160,7 +160,7 @@ const FLEET_VEHICLE_IMAGES = {
   'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
 }
 
-function FleetVehicleVisual({ name = '', category = '', className = '', compact = false, large = false, inventory = false }) {
+function FleetVehicleVisual({ name = '', category = '', className = '' }) {
   const vehicleName = String(name || '')
   const normalizedName = vehicleName.toLocaleLowerCase()
   const matchingModel = Object.entries(FLEET_VEHICLE_IMAGES).find(([model]) => (
@@ -174,8 +174,8 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${large ? 'h-44 sm:h-48' : inventory ? 'h-40' : compact ? 'h-28' : 'h-32'} flex items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
-      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-[88%] w-[88%] object-contain" />
+    <div className={`h-40 w-full flex items-center justify-center rounded-xl bg-gradient-to-b from-[#0b0f19]/60 to-[#060911] sm:h-44 ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]" />
     </div>
   )
 }
@@ -1506,8 +1506,8 @@ function WelcomeLanding() {
                 className="flex min-w-0 flex-col rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-3 text-left transition hover:border-amber-400/50"
               >
                 <span className="block truncate whitespace-nowrap text-[10px] font-bold leading-tight text-slate-100 sm:text-[11px]">{label} <span className="text-amber-300">· From GHS {money(rate || baseline)}/wk · Rent-to-Own</span></span>
-                <span className="mt-2 flex h-36 w-full items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] sm:h-40">
-                  <img className="h-full w-[86%] max-w-[270px] scale-110 object-contain" src={image} alt="" loading="lazy" />
+                <span className="mt-2 flex h-40 w-full items-center justify-center rounded-xl bg-gradient-to-b from-[#0b0f19]/60 to-[#060911] sm:h-44">
+                  <img className="h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]" src={image} alt="" loading="lazy" />
                 </span>
                 <span className="mt-1 block truncate text-center text-[9px] leading-tight text-slate-400 sm:text-[10px]">{specs}</span>
                 <span className="mt-2 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
@@ -4406,7 +4406,7 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
                 <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-amber-200">Chosen Asset &amp; Assignment</h4>
                 <span className="rounded-full border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-slate-300">{vehicleCategory}</span>
               </div>
-              <FleetVehicleVisual name={imageName} category={vehicleCategory} large className="w-full" />
+              <FleetVehicleVisual name={imageName} category={vehicleCategory} className="w-full" />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 break-words text-sm font-bold text-white">{selectedVehicleName}</p>
                 <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-100">{assignedVehicle?.condition || driver.vehicle_condition || 'Slightly Used'}</span>
@@ -5440,7 +5440,9 @@ function VehicleCard({ vehicle, selected, onToggleSelected, onEdit, onDelete, on
         <p className="mt-1 break-words text-[11px] text-slate-500">{vehicle.owner_type || 'Commercial Dealership'} · {vehicle.vehicle_category || 'Compact Car'}</p>
       </div>
     </div>
-    <FleetVehicleVisual name={vehicle.car_model || 'Fleet Vehicle'} category={vehicle.vehicle_category} inventory className="mx-4 mt-3" />
+    <div className="mx-4 mt-3">
+      <FleetVehicleVisual name={vehicle.car_model || 'Fleet Vehicle'} category={vehicle.vehicle_category} className="w-full" />
+    </div>
     <div className="p-4 pt-3 sm:p-5 sm:pt-3">
       <VehicleSpecStrip
         deposit={vehicle.initial_deposit}
@@ -5643,7 +5645,7 @@ function DealerPage() {
             const selectedDriverId = assignmentSelections[String(vehicle.id)] || ''
             const selectedDriver = drivers.find((driver) => String(driver.id) === selectedDriverId)
             return <article key={vehicle.id} className="gold-rim min-w-0 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-2xl shadow-black/20">
-              <FleetVehicleVisual name={`${vehicle.car_model || 'Fleet Vehicle'} ${vehicle.car_year || ''}`} category={vehicle.vehicle_category} large className="w-full" />
+              <FleetVehicleVisual name={`${vehicle.car_model || 'Fleet Vehicle'} ${vehicle.car_year || ''}`} category={vehicle.vehicle_category} className="w-full" />
               <div className="p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="min-w-0 break-words font-bold text-white">{vehicle.car_model || 'Fleet Vehicle'} {vehicle.car_year || ''}</h3>
