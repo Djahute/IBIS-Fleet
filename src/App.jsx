@@ -8,7 +8,6 @@ import {
   ShieldCheck, Star, Sun, Trash2, UserRound, X, MessageCircle
 } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './supabase'
-import IbisLogo from './components/IbisLogo'
 
 const GREATER_ACCRA_ZONES = {
   'West Accra': ['Weija', 'Gbawe', 'McCarthy Hill', 'Mallam', 'Bortianor', 'Kasoa'],
@@ -450,9 +449,15 @@ function Shell({ title, children, back }) {
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
-              <span className="block sm:hidden"><IbisLogo className="h-10 w-10" emblemOnly /></span>
+              <span className="block sm:hidden"><img className="h-10 w-10 rounded-2xl bg-[#060911] object-contain" src={__IBIS_EMBLEM_URL__} alt="" /></span>
               <span className="ml-1 hidden max-w-[74px] flex-col text-left text-[7px] font-black uppercase leading-tight tracking-[0.1em] text-amber-100 min-[360px]:flex sm:hidden"><span>IBIS MOBILITY</span><span>&amp; FLEET SERVICES</span></span>
-              <span className="hidden sm:block"><IbisLogo className="h-10 w-[205px] lg:w-[245px]" /></span>
+              <span className="hidden items-center gap-2.5 sm:flex">
+                <img className="h-10 w-10 rounded-2xl bg-[#060911] object-contain" src={__IBIS_EMBLEM_URL__} alt="" />
+                <span className="flex flex-col leading-none">
+                  <span className="whitespace-nowrap text-[15px] font-black tracking-[0.08em] text-white sm:text-lg">IBIS MOBILITY</span>
+                  <span className="mt-1 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-amber-300 sm:text-[10px]">&amp; FLEET SERVICES</span>
+                </span>
+              </span>
             </button>
           </div>
           {title !== 'Executive Ownership' && title !== 'Driver Portal' && (
@@ -1449,14 +1454,12 @@ function WelcomeLanding() {
 
   return (
     <Shell title="Executive Ownership">
-      <main className="welcome-landing mx-auto max-w-6xl space-y-2 px-4 py-3 sm:space-y-3 sm:px-6 sm:py-6">
-        <section className="welcome-hero gold-rim relative isolate overflow-hidden rounded-2xl border border-amber-400/20 p-3 text-center shadow-2xl sm:p-6">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-40 bg-[radial-gradient(ellipse_at_50%_90%,rgba(245,158,11,0.22),rgba(245,158,11,0.06)_38%,transparent_74%)] sm:h-48" />
+      <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-4 sm:px-6 sm:py-6">
+        <section className="welcome-hero relative isolate overflow-hidden rounded-2xl bg-[#060911] p-4 text-center shadow-2xl sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_44%,rgba(245,158,11,0.2),rgba(245,158,11,0.07)_32%,transparent_68%)]" />
           <div className="relative z-10">
-            <div className="welcome-orbit mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-1 ring-amber-400/40 shadow-[0_0_28px_rgba(245,158,11,0.2)] sm:h-20 sm:w-20">
-              <IbisLogo className="h-14 w-14 justify-center sm:h-[68px] sm:w-[68px]" emblemOnly />
-            </div>
-            <h1 className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight text-white sm:text-4xl">
+            <img className="mx-auto h-36 w-36 rounded-2xl bg-[#060911] object-contain shadow-[0_0_38px_rgba(245,158,11,0.2)] sm:h-48 sm:w-48" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
+            <h1 className="mx-auto mt-3 max-w-3xl text-2xl font-black leading-tight text-white sm:mt-4 sm:text-4xl">
               Drive to Own or Monetize Your Fleet in Greater Accra
             </h1>
             <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
@@ -1468,12 +1471,12 @@ function WelcomeLanding() {
           </div>
         </section>
 
-        <section className="gold-rim rounded-2xl border border-amber-400/20 p-2 sm:p-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Live Fleet Tracks</h2>
+        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3 sm:p-4">
+          <div className="mb-3 flex items-center justify-center gap-2">
+            <h2 className="text-xs font-black uppercase tracking-[0.18em] text-amber-300 sm:text-sm">Live Fleet Tracks</h2>
             {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3">
             {fleetTracks.map(({ key, label, category, programTrack, image, baseline }) => {
               const rate = liveRates[category]
               return <Link
@@ -1481,28 +1484,27 @@ function WelcomeLanding() {
                 to="/apply"
                 state={{ fleetTrack: programTrack }}
                 aria-label={`Apply for ${label}`}
-                className="gold-rim flex min-w-0 items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-1.5 text-left hover:border-amber-400/50 sm:p-3"
+                className="flex min-w-0 flex-col rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-3 text-left transition hover:border-amber-400/50"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-bold leading-tight text-slate-100 sm:text-sm">{label}</span>
-                  <span className="mt-1 block text-[10px] font-black leading-tight tabular-nums text-amber-300 sm:text-xs lg:text-sm">From GHS {money(rate || baseline)}/wk</span>
-                  <span className="mt-1 inline-flex whitespace-nowrap rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold leading-none text-amber-200 sm:text-[10px]">Rent-to-Own</span>
-                </span>
-                <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-400/15 bg-gradient-to-b from-amber-500/10 via-[#0a0f1a] to-[#060911] p-0.5 sm:h-24 sm:w-32 sm:p-1">
+                <span className="block text-sm font-bold leading-tight text-slate-100 sm:text-base">{label}</span>
+                <span className="mt-1 block text-xs font-black leading-tight tabular-nums text-amber-300 sm:text-sm">From GHS {money(rate || baseline)}/wk · Rent-to-Own</span>
+                <span className="mt-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-amber-500/10 via-[#0a0f1a] to-[#060911] p-1 sm:h-28">
                   <img className="h-full w-full object-contain" src={image} alt="" loading="lazy" />
                 </span>
+                <span className="mt-3 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
               </Link>
             })}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-400/20 p-2 sm:p-4">
-          <h2 className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 sm:text-xs">Ownership Milestone Timeline</h2>
-          <ol className="relative mt-3 grid grid-cols-4 gap-1 sm:gap-2">
+        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3 sm:p-4">
+          <h2 className="text-center text-xs font-black uppercase tracking-[0.18em] text-amber-300 sm:text-sm">The Path to Vehicle Ownership</h2>
+          <ol className="relative mt-4 grid grid-cols-4 gap-1 sm:gap-2">
             <span aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-3 h-px bg-gradient-to-r from-amber-500/30 via-amber-300/70 to-amber-500/30 sm:top-4" />
-            {milestones.map(([title], index) => <li key={title} className="relative min-w-0 text-center">
+            {milestones.map(([title, detail], index) => <li key={title} className="relative min-w-0 text-center">
               <span className="relative z-10 mx-auto flex h-6 w-6 items-center justify-center rounded-full border border-amber-300/70 bg-[#0d111a] text-[10px] font-black tabular-nums text-amber-200 sm:h-8 sm:w-8 sm:text-xs">{index + 1}</span>
-              <p className="mt-1 text-[8px] font-semibold leading-tight text-slate-200 sm:text-xs">{title}</p>
+              <p className="mt-2 text-[8px] font-semibold leading-tight text-slate-200 sm:text-xs">{title}</p>
+              <p className="mt-1 hidden text-[9px] leading-tight text-slate-400 sm:block">{detail}</p>
             </li>)}
           </ol>
         </section>
@@ -5770,11 +5772,13 @@ function AgreementModal({ driver, onClose }) {
 
 function App() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [installPrompt, setInstallPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [isIosSafari, setIsIosSafari] = useState(false)
   const [toast, setToast] = useState('')
   const [session, setSession] = useState(null)
+  const [authReady, setAuthReady] = useState(!supabase)
   const [portalDriver, setPortalDriver] = useState(null)
 
   useEffect(() => {
@@ -5785,19 +5789,36 @@ function App() {
         if (!active) return
         if (error) {
           setToast(`Authentication state could not be checked: ${error.message}`)
+          setAuthReady(true)
           return
         }
         setSession(data.session)
+        setAuthReady(true)
       })
       .catch((error) => {
-        if (active) setToast(error instanceof Error ? `Authentication state could not be checked: ${error.message}` : 'Authentication state could not be checked.')
+        if (active) {
+          setToast(error instanceof Error ? `Authentication state could not be checked: ${error.message}` : 'Authentication state could not be checked.')
+          setAuthReady(true)
+        }
       })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => setSession(currentSession))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+      setSession(currentSession)
+      setAuthReady(true)
+    })
     return () => {
       active = false
       subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    if (location.pathname !== '/' || !authReady) return
+    const isActiveDriver = Boolean(portalDriver)
+      || Boolean(session?.user && session.user.app_metadata?.role !== 'operations_admin')
+    if (!isActiveDriver) return
+    window.history.replaceState({}, '', DRIVER_PORTAL_PATH)
+    navigate(DRIVER_PORTAL_PATH, { replace: true })
+  }, [authReady, location.pathname, navigate, portalDriver, session])
 
   useEffect(() => {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {

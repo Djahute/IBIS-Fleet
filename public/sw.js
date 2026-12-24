@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ibis-fleet-shell-v1'
+const CACHE_NAME = 'ibis-fleet-shell-v2'
 const CORE_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 const SUPABASE_API_PATH = /^\/(?:auth|rest|storage|functions|realtime)\/v1(?:\/|$)/
 
