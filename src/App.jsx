@@ -174,8 +174,8 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
-      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)]" />
+    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-full w-full object-contain" />
     </div>
   )
 }
@@ -457,7 +457,7 @@ function Shell({ title, children, back }) {
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
             <button type="button" onClick={handleSecretLogoTap} className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:drop-shadow-[0_0_8px_rgba(245,158,11,0.65)]" aria-label="Ibis Mobility & Fleet Services">
-              <img className="h-9 w-9 shrink-0 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" />
+              <img className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_16px_32px_rgba(245,158,11,0.22)]" src="/ibis-emblem-5d.png" alt="" />
               <span className="flex min-w-0 flex-col text-left leading-tight">
                 <span className="whitespace-nowrap text-sm font-bold tracking-wide text-white sm:text-base">IBIS MOBILITY &amp; FLEET SERVICES</span>
                 <span className="whitespace-nowrap text-[10px] uppercase tracking-[0.22em] text-amber-400/80">WORK-AND-PAY | ACCRA</span>
@@ -1472,17 +1472,17 @@ function WelcomeLanding() {
 
   return (
     <Shell title="Executive Ownership">
-      <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-4 sm:px-6 sm:py-6">
-        <div role="region" aria-labelledby="home-hero-heading" className="relative isolate overflow-hidden p-4 text-center sm:p-6">
+      <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-3 sm:px-6 sm:py-4">
+        <div role="region" aria-labelledby="home-hero-heading" className="relative isolate overflow-hidden p-3 text-center">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(245,158,11,0.16)_0%,transparent_65%)]" />
           <div className="relative z-10">
-            <img className="mx-auto h-36 w-36 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_75%)] sm:h-44 sm:w-44" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
-            <h1 id="home-hero-heading" className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight sm:mt-3 sm:text-4xl">
+            <img className="mx-auto h-36 w-36 object-contain drop-shadow-[0_16px_32px_rgba(245,158,11,0.22)] sm:h-40 sm:w-40" src="/ibis-emblem-5d.png" alt="Ibis Mobility & Fleet Services shield crest" />
+            <h1 id="home-hero-heading" className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight sm:text-4xl">
               <span className="block bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-transparent">Drive to Own or Monetize</span>
               <span className="block text-white">Your Fleet in Greater Accra</span>
             </h1>
             <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade Work-and-Pay (Rent-to-Own) and Asset Placement across Compact Cars, EVs, and Motorbikes.</p>
-            <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2">
+            <div className="mx-auto mt-3 flex flex-wrap items-center justify-center gap-2">
               <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:brightness-110" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
               <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/list-vehicle">List Asset</Link>
               <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/driver-portal">Driver Portal</Link>
@@ -1490,7 +1490,7 @@ function WelcomeLanding() {
           </div>
         </div>
 
-        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3 sm:p-4">
+        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3">
           <div className="mb-3 flex items-center justify-center gap-2">
             <h2 className="text-xs font-black uppercase tracking-[0.18em] text-amber-300 sm:text-sm">Live Fleet Tracks</h2>
             {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
@@ -1506,8 +1506,8 @@ function WelcomeLanding() {
                 className="flex min-w-0 flex-col rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-3 text-left transition hover:border-amber-400/50"
               >
                 <span className="block truncate whitespace-nowrap text-[10px] font-bold leading-tight text-slate-100 sm:text-[11px]">{label} <span className="text-amber-300">· From GHS {money(rate || baseline)}/wk · Rent-to-Own</span></span>
-                <span className="mt-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] p-1 sm:h-28">
-                  <img className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)]" src={image} alt="" loading="lazy" />
+                <span className="mt-2 flex h-24 items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] p-1 sm:h-24">
+                  <img className="h-full w-full object-contain" src={image} alt="" loading="lazy" />
                 </span>
                 <span className="mt-1 block truncate text-center text-[9px] leading-tight text-slate-400 sm:text-[10px]">{specs}</span>
                 <span className="mt-2 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
@@ -1516,9 +1516,9 @@ function WelcomeLanding() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3 sm:p-4">
+        <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3">
           <h2 className="text-center text-xs font-black uppercase tracking-[0.18em] text-amber-300 sm:text-sm">The Path to Vehicle Ownership</h2>
-          <ol className="relative mt-4 grid grid-cols-4 gap-1 sm:gap-2">
+          <ol className="relative mt-3 grid grid-cols-4 gap-1 sm:gap-2">
             <span aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-3 h-px bg-gradient-to-r from-amber-500/30 via-amber-300/70 to-amber-500/30 sm:top-4" />
             {milestones.map(([title, detail], index) => <li key={title} className="relative min-w-0 text-center">
               <span className="relative z-10 mx-auto flex h-6 w-6 items-center justify-center rounded-full border border-amber-300/70 bg-[#0d111a] text-[10px] font-black tabular-nums text-amber-200 sm:h-8 sm:w-8 sm:text-xs">{index + 1}</span>
@@ -5643,7 +5643,7 @@ function DealerPage() {
             const selectedDriverId = assignmentSelections[String(vehicle.id)] || ''
             const selectedDriver = drivers.find((driver) => String(driver.id) === selectedDriverId)
             return <article key={vehicle.id} className="gold-rim min-w-0 overflow-hidden rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 text-slate-100 shadow-2xl shadow-black/20">
-              <FleetVehicleVisual name={`${vehicle.car_model || 'Fleet Vehicle'} ${vehicle.car_year || ''}`} category={vehicle.vehicle_category} large className="w-full rounded-none border-x-0 border-t-0" />
+              <FleetVehicleVisual name={`${vehicle.car_model || 'Fleet Vehicle'} ${vehicle.car_year || ''}`} category={vehicle.vehicle_category} large className="w-full" />
               <div className="p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="min-w-0 break-words font-bold text-white">{vehicle.car_model || 'Fleet Vehicle'} {vehicle.car_year || ''}</h3>
