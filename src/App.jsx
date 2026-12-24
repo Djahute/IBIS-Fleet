@@ -131,33 +131,33 @@ const STANDARD_FLEET_CATALOG = [
 ]
 
 const FLEET_VEHICLE_IMAGES = {
-  'Toyota Vitz': '/vehicles/compact-hatch.png',
-  'Hyundai i10': '/vehicles/compact-hatch.png',
-  'Suzuki Swift': '/vehicles/compact-hatch.png',
-  'Kia Morning / Picanto': '/vehicles/compact-hatch.png',
-  'Suzuki Alto / S-Presso': '/vehicles/compact-hatch.png',
-  'Honda Fit / Jazz': '/vehicles/compact-hatch.png',
-  'Nissan Note': '/vehicles/compact-hatch.png',
-  'Any Available Compact Car': '/vehicles/compact-hatch.png',
-  'Hyundai Grand i10 Sedan': '/vehicles/compact-sedan.png',
-  'Toyota Corolla': '/vehicles/compact-sedan.png',
-  'Toyota Yaris': '/vehicles/compact-sedan.png',
-  'Hyundai Elantra': '/vehicles/compact-sedan.png',
-  'Kia Rio': '/vehicles/compact-sedan.png',
-  'BYD Seagull': '/vehicles/ev-seagull.png',
-  'Wuling Bingo EV': '/vehicles/ev-seagull.png',
-  'Any Available EV': '/vehicles/ev-seagull.png',
-  'Any Available Electric Vehicle (EV)': '/vehicles/ev-seagull.png',
-  'BYD Dolphin': '/vehicles/ev-dolphin.png',
-  'Geely Geometry E': '/vehicles/ev-dolphin.png',
-  'Nissan Leaf': '/vehicles/ev-leaf.png',
-  'Haojue 115 / 125': '/vehicles/bike-haojue125.png',
-  'Any Available Work & Pay Motorbike': '/vehicles/bike-haojue125.png',
-  'Boxer BM150': '/vehicles/bike-boxer150.png',
-  'Apsonic AP150': '/vehicles/bike-apsonic150.png',
-  'Royal 150 Commercial': '/vehicles/bike-apsonic150.png',
-  'Haojue HJ150 / 190': '/vehicles/bike-hj150.png',
-  'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
+  'Toyota Vitz': '/vehicles/vitz.png',
+  'Hyundai i10': '/vehicles/hyundai-i10.png',
+  'Suzuki Swift': '/vehicles/suzuki-swift.png',
+  'Kia Morning / Picanto': '/vehicles/kia-picanto.png',
+  'Suzuki Alto / S-Presso': '/vehicles/suzuki-alto.png',
+  'Toyota Yaris': '/vehicles/toyota-yaris.png',
+  'Hyundai Grand i10 Sedan': '/vehicles/grand-i10-sedan.png',
+  'Toyota Corolla': '/vehicles/toyota-corolla.png',
+  'Honda Fit / Jazz': '/vehicles/honda-fit.png',
+  'Nissan Note': '/vehicles/nissan-note.png',
+  'Hyundai Elantra': '/vehicles/hyundai-elantra.png',
+  'Kia Rio': '/vehicles/kia-rio.png',
+  'BYD Seagull': '/vehicles/byd-seagull.png',
+  'Wuling Bingo EV': '/vehicles/wuling-bingo.png',
+  'Nissan Leaf': '/vehicles/nissan-leaf.png',
+  'BYD Dolphin': '/vehicles/byd-dolphin.png',
+  'Geely Geometry E': '/vehicles/geely-geometry-e.png',
+  'Haojue 115 / 125': '/vehicles/haojue-115.png',
+  'Boxer BM150': '/vehicles/boxer-bm150.png',
+  'Apsonic AP150': '/vehicles/apsonic-ap150.png',
+  'Haojue HJ150 / 190': '/vehicles/haojue-hj150.png',
+  'Royal 150 Commercial': '/vehicles/royal-150.png',
+  'Lifan / Sanya 150 Delivery': '/vehicles/lifan-150.png',
+  'Any Available Compact Car': '/vehicles/vitz.png',
+  'Any Available EV': '/vehicles/byd-seagull.png',
+  'Any Available Electric Vehicle (EV)': '/vehicles/byd-seagull.png',
+  'Any Available Work & Pay Motorbike': '/vehicles/haojue-115.png'
 }
 
 function FleetVehicleVisual({ name = '', category = '', className = '' }) {
@@ -168,10 +168,10 @@ function FleetVehicleVisual({ name = '', category = '', className = '' }) {
   ))
   const image = FLEET_VEHICLE_IMAGES[vehicleName]
     || matchingModel?.[1]
-    || (vehicleName.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? '/vehicles/ev-seagull.png' : null)
-    || (vehicleName.startsWith('Any Available') && category === 'Motorbike' ? '/vehicles/bike-haojue125.png' : null)
-    || (vehicleName.startsWith('Any Available') ? '/vehicles/compact-hatch.png' : null)
-    || '/vehicles/compact-hatch.png'
+    || (vehicleName.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? '/vehicles/byd-seagull.png' : null)
+    || (vehicleName.startsWith('Any Available') && category === 'Motorbike' ? '/vehicles/haojue-115.png' : null)
+    || (vehicleName.startsWith('Any Available') ? '/vehicles/vitz.png' : null)
+    || '/vehicles/vitz.png'
 
   return (
     <div className={`h-40 w-full flex items-center justify-center rounded-xl bg-gradient-to-b from-[#0b0f19]/60 to-[#060911] sm:h-44 ${className}`}>
@@ -1465,9 +1465,9 @@ function WelcomeLanding() {
   }, [])
 
   const fleetTracks = [
-    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', programTrack: 'Compact Cars', image: '/vehicles/compact-hatch.png', baseline: 750, specs: '1.2L · Fuel Efficient · GPS Tracking' },
-    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', programTrack: 'Electric Vehicles (EV)', image: '/vehicles/ev-seagull.png', baseline: 900, specs: 'Zero Emissions · 250km Range · Low Maintenance' },
-    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', programTrack: 'Motorbikes (Work & Pay)', image: '/vehicles/bike-haojue125.png', baseline: 350, specs: '125cc · Heavy-Duty Cargo · Comprehensive Cover' }
+    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', programTrack: 'Compact Cars', image: '/vehicles/vitz.png', baseline: 750, specs: '1.2L · Fuel Efficient · GPS Tracking' },
+    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', programTrack: 'Electric Vehicles (EV)', image: '/vehicles/byd-seagull.png', baseline: 900, specs: 'Zero Emissions · 250km Range · Low Maintenance' },
+    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', programTrack: 'Motorbikes (Work & Pay)', image: '/vehicles/haojue-115.png', baseline: 350, specs: '125cc · Heavy-Duty Cargo · Comprehensive Cover' }
   ]
 
   return (
