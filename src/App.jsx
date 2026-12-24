@@ -173,8 +173,8 @@ function FleetVehicleVisual({ name = '', category = '', className = '', compact 
     || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl border border-amber-400/20 bg-[#060911] ${className}`}>
-      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain" />
+    <div className={`${large ? 'h-44 p-3 sm:h-48' : inventory ? 'h-40 p-3' : compact ? 'h-28 p-2' : 'h-32 p-2'} overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} studio visual`} className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)]" />
     </div>
   )
 }
@@ -448,11 +448,11 @@ function Shell({ title, children, back }) {
         <div className="relative z-10 mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
-            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/30" aria-label="Ibis Mobility & Fleet Services">
-              <span className="block sm:hidden"><img className="h-10 w-10 rounded-2xl bg-[#060911] object-contain" src={__IBIS_EMBLEM_URL__} alt="" /></span>
+            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 focus-visible:drop-shadow-[0_0_8px_rgba(245,158,11,0.65)]" aria-label="Ibis Mobility & Fleet Services">
+              <span className="block sm:hidden"><img className="h-10 w-10 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" /></span>
               <span className="ml-1 hidden max-w-[74px] flex-col text-left text-[7px] font-black uppercase leading-tight tracking-[0.1em] text-amber-100 min-[360px]:flex sm:hidden"><span>IBIS MOBILITY</span><span>&amp; FLEET SERVICES</span></span>
               <span className="hidden items-center gap-2.5 sm:flex">
-                <img className="h-10 w-10 rounded-2xl bg-[#060911] object-contain" src={__IBIS_EMBLEM_URL__} alt="" />
+                <img className="h-10 w-10 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" />
                 <span className="flex flex-col leading-none">
                   <span className="whitespace-nowrap text-[15px] font-black tracking-[0.08em] text-white sm:text-lg">IBIS MOBILITY</span>
                   <span className="mt-1 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-amber-300 sm:text-[10px]">&amp; FLEET SERVICES</span>
@@ -1458,7 +1458,7 @@ function WelcomeLanding() {
         <section className="welcome-hero relative isolate overflow-hidden rounded-2xl bg-[#060911] p-4 text-center shadow-2xl sm:p-6">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_44%,rgba(245,158,11,0.2),rgba(245,158,11,0.07)_32%,transparent_68%)]" />
           <div className="relative z-10">
-            <img className="mx-auto h-36 w-36 rounded-2xl bg-[#060911] object-contain shadow-[0_0_38px_rgba(245,158,11,0.2)] sm:h-48 sm:w-48" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
+            <img className="mx-auto h-36 w-36 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)] sm:h-48 sm:w-48" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
             <h1 className="mx-auto mt-3 max-w-3xl text-2xl font-black leading-tight text-white sm:mt-4 sm:text-4xl">
               Drive to Own or Monetize Your Fleet in Greater Accra
             </h1>
@@ -1488,8 +1488,8 @@ function WelcomeLanding() {
               >
                 <span className="block text-sm font-bold leading-tight text-slate-100 sm:text-base">{label}</span>
                 <span className="mt-1 block text-xs font-black leading-tight tabular-nums text-amber-300 sm:text-sm">From GHS {money(rate || baseline)}/wk · Rent-to-Own</span>
-                <span className="mt-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-amber-500/10 via-[#0a0f1a] to-[#060911] p-1 sm:h-28">
-                  <img className="h-full w-full object-contain" src={image} alt="" loading="lazy" />
+                <span className="mt-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] p-1 sm:h-28">
+                  <img className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)]" src={image} alt="" loading="lazy" />
                 </span>
                 <span className="mt-3 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
               </Link>
