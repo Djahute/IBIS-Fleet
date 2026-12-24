@@ -114,7 +114,7 @@ const STANDARD_FLEET_CATALOG = [
   { name: 'Hyundai Grand i10 Sedan', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L Petrol • ~18 km/L • Auto • Extra Boot Space' },
   { name: 'Toyota Corolla', category: 'Compact Car', condition: 'Slightly Used', specs: '1.8L Petrol • ~15 km/L • Auto • Executive Comfort' },
   { name: 'Honda Fit / Jazz', category: 'Compact Car', condition: 'Slightly Used', specs: '1.3L i-VTEC • ~19 km/L • Auto • Spacious Cabin' },
-  { name: 'Nissan Note', category: 'Compact Car', condition: 'Slightly Used', specs: '1.2L Petrol • ~20 km/L • Auto • AC' },
+  { name: 'Nissan Note', category: 'Compact Car', condition: 'Slightly Used', transmission: 'Automatic', specs: '1.2L Petrol • ~20 km/L • Auto • AC' },
   { name: 'Hyundai Elantra', category: 'Compact Car', condition: 'Slightly Used', specs: '1.6L Petrol • ~15 km/L • Auto • Comfort Sedan' },
   { name: 'Kia Rio', category: 'Compact Car', condition: 'Slightly Used', specs: '1.4L Petrol • ~17 km/L • Auto • AC' },
   { name: 'BYD Seagull', category: 'Electric Vehicle (EV)', condition: 'Slightly Used', specs: '30–38 kWh Blade Battery • ~305–405 km range • Fast Charge • Zero Petrol Cost' },
@@ -133,16 +133,18 @@ const STANDARD_FLEET_CATALOG = [
 const COMMONS_PHOTO_LICENSES = {
   'CC0': 'https://creativecommons.org/publicdomain/zero/1.0/',
   'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/',
   'CC BY 3.0 pl': 'https://creativecommons.org/licenses/by/3.0/pl/',
   'CC BY-SA 2.0': 'https://creativecommons.org/licenses/by-sa/2.0/',
   'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
   'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/'
 }
 
-const commonsPhoto = (filename, sourceTitle, author, license) => ({
+const commonsPhoto = (filename, sourceTitle, author, license, fit = 'cover') => ({
   src: `/vehicles/${filename}`,
   attribution: author,
   license,
+  fit,
   source: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(sourceTitle)}`,
   licenseUrl: COMMONS_PHOTO_LICENSES[license]
 })
@@ -153,28 +155,28 @@ const FLEET_VEHICLE_IMAGES = {
   'Suzuki Swift': commonsPhoto('suzuki-swift.jpg', '2018 Suzuki Swift SZ5 Boosterjet SHVS 1.0 Front.jpg', 'Vauxford', 'CC BY-SA 4.0'),
   'Kia Morning / Picanto': commonsPhoto('kia-picanto.jpg', 'Kia Picanto (JA; 2017).jpg', 'Jakub CA', 'CC BY 4.0'),
   'Suzuki Alto / S-Presso': commonsPhoto('suzuki-alto.jpg', 'Suzuki Alto 800 GL 2011.jpg', 'RL GNZLZ', 'CC BY-SA 2.0'),
-  'Honda Fit / Jazz': commonsPhoto('honda-fit.jpg', '2013 Honda Fit.jpg', 'Syntaxlord', 'CC BY-SA 4.0'),
+  'Honda Fit / Jazz': commonsPhoto('honda-fit.jpg', '2020-2022 Honda Fit e-HEV Home.jpg', 'TTTNIS', 'CC0', 'contain'),
   'Nissan Note': commonsPhoto('nissan-note.jpg', 'Nissan Note Mk2.jpg', 'KGC626', 'CC BY-SA 4.0'),
   'Any Available Compact Car': { src: '/vehicles/compact-hatch.png' },
   'Hyundai Grand i10 Sedan': commonsPhoto('grand-i10-sedan.jpg', 'Hyundai Grand I10 Sedan.jpg', 'Mohammed Hamad', 'CC BY-SA 4.0'),
   'Toyota Corolla': commonsPhoto('toyota-corolla.jpg', '2010 Toyota Corolla S.jpg', 'TTTNIS', 'CC0'),
-  'Toyota Yaris': commonsPhoto('toyota-yaris.jpg', 'Toyota Yaris car in Fiji (2).jpg', 'Radosław Botev', 'CC BY 3.0 pl'),
+  'Toyota Yaris': commonsPhoto('toyota-yaris.jpg', '2020-2024 Toyota Yaris.jpg', 'TTTNIS', 'CC0', 'contain'),
   'Hyundai Elantra': commonsPhoto('hyundai-elantra.jpg', '2018 Hyundai Elantra SE, front left, 12-01-2022.jpg', 'MercurySable99', 'CC BY-SA 4.0'),
   'Kia Rio': commonsPhoto('kia-rio.jpg', 'Moscow, Kia Rio silver, Aug 2025 01.jpg', 'Retired electrician', 'CC0'),
   'BYD Seagull': commonsPhoto('byd-seagull.jpg', 'BYD Seagull 013.jpg', 'JustAnotherCarDesigner', 'CC0'),
-  'Wuling Bingo EV': commonsPhoto('wuling-bingo-ev.jpg', 'Wuling Bingo 001.jpg', 'JustAnotherCarDesigner', 'CC BY-SA 4.0'),
+  'Wuling Bingo EV': commonsPhoto('wuling-bingo.jpg', 'Wuling Bingo 005.jpg', 'Quzhouliulian', 'CC0', 'contain'),
   'Any Available EV': { src: '/vehicles/ev-seagull.png' },
   'Any Available Electric Vehicle (EV)': { src: '/vehicles/ev-seagull.png' },
   'BYD Dolphin': commonsPhoto('byd-dolphin.jpg', 'BYD Dolphin facelift 001.jpg', 'JustAnotherCarDesigner', 'CC0'),
-  'Geely Geometry E': { src: '/vehicles/ev-seagull.png' },
+  'Geely Geometry E': commonsPhoto('geely-geometry-e.jpg', 'Geometry E 017.jpg', 'Zoerides', 'CC0', 'contain'),
   'Nissan Leaf': commonsPhoto('nissan-leaf.jpg', 'Nissan Leaf SD RD 11 2018 1516.jpg', 'Mariordo (Mario Roberto Durán Ortiz)', 'CC BY-SA 4.0'),
-  'Haojue 115 / 125': commonsPhoto('haojue-115-125.jpg', 'Haojue HJ125-8 rear.jpg', 'Hector Garcia', 'CC BY-SA 2.0'),
+  'Haojue 115 / 125': commonsPhoto('haojue-115.jpg', 'Motorbike 20251202 131155.jpg', 'Josefito123', 'CC BY 4.0', 'contain'),
   'Any Available Work & Pay Motorbike': { src: '/vehicles/bike-haojue125.png' },
   'Boxer BM150': commonsPhoto('boxer-bm150.jpg', 'Bajaj Boxer BM 150.jpg', 'Axxter99', 'CC BY-SA 4.0'),
-  'Apsonic AP150': { src: '/vehicles/bike-haojue125.png' },
-  'Royal 150 Commercial': { src: '/vehicles/bike-haojue125.png' },
+  'Apsonic AP150': commonsPhoto('apsonic-ap150.jpg', 'Apsonic AP125-A.jpg', 'Anno16', 'CC0', 'contain'),
+  'Royal 150 Commercial': commonsPhoto('royal-150.jpg', 'Corven Hunter 150cc.jpg', 'Just a Man', 'CC BY 4.0', 'contain'),
   'Haojue HJ150 / 190': commonsPhoto('haojue-hj150-190.jpg', 'Haojue HJ 150-9 2012 (9233660313).jpg', 'order_242 from Chile', 'CC BY-SA 2.0'),
-  'Lifan / Sanya 150 Delivery': commonsPhoto('lifan-sanya-150-delivery.jpg', 'Lifan LF-150-14.JPG', 'Лободенко Володимир', 'CC BY-SA 3.0')
+  'Lifan / Sanya 150 Delivery': commonsPhoto('lifan-150.jpg', 'Lifan KPV 150.jpg', 'Sporty76', 'CC BY 3.0', 'contain')
 }
 
 function FleetVehicleVisual({ name = '', category = '', className = '' }) {
@@ -199,18 +201,10 @@ function FleetVehicleVisual({ name = '', category = '', className = '' }) {
         src={image.src}
         alt={`${vehicleName || 'Fleet vehicle'} ${isPhotograph ? 'photograph' : 'visual'}`}
         title={image.attribution ? `Photo by ${image.attribution}. Source: ${image.source}. License: ${image.licenseUrl}` : undefined}
-        className={isPhotograph ? 'h-full w-full object-cover object-center' : 'h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]'}
+        className={isPhotograph ? `h-full w-full ${image.fit === 'contain' ? 'object-contain' : 'object-cover'} object-center` : 'h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]'}
       />
       {isPhotograph && (
-        <>
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/80 via-transparent to-transparent" />
-          <span
-            className="absolute bottom-1 left-2 z-10 max-w-[calc(100%-1rem)] truncate rounded bg-[#060911]/70 px-1.5 py-0.5 text-[10px] leading-tight text-white/85"
-            title={`Source: ${image.source}. License: ${image.licenseUrl}`}
-          >
-            Wikimedia Commons · {image.attribution} · {image.license}
-          </span>
-        </>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/80 via-transparent to-transparent" />
       )}
     </div>
   )
@@ -2421,7 +2415,7 @@ function ApplyPage() {
                 <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                   <div><dt className="text-slate-400">Engine / Battery</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || (selectedCatalogModel?.specs || 'Specifications confirmed upon lot match').split(' • ')[0]}</dd></div>
                   <div><dt className="text-slate-400">Fuel / Range</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.specs_summary || (selectedCatalogModel?.specs || '').split(' • ').slice(1, 3).join(' • ') || 'Confirmed upon lot match'}</dd></div>
-                  <div><dt className="text-slate-400">Transmission</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.transmission || (selectedCatalogModel?.category === 'Electric Vehicle (EV)' ? 'Automatic' : 'See model specification')}</dd></div>
+                  <div><dt className="text-slate-400">Transmission</dt><dd className="mt-1 font-semibold text-white">{selectedVehicle?.transmission || selectedCatalogModel?.transmission || (selectedCatalogModel?.category === 'Electric Vehicle (EV)' ? 'Automatic' : 'See model specification')}</dd></div>
                   <div><dt className="text-slate-400">Condition</dt><dd className="mt-1 font-semibold text-white">{selectedCondition}</dd></div>
                 </dl>
                 <p className="mt-3 text-sm font-bold text-amber-200">{selectedVehicle ? `Real Lot Rates: GHS ${money(selectedVehicle.driver_weekly_rate)} / Week · GHS ${money(selectedVehicle.driver_monthly_rate)} / Month` : 'Rates Quoted Upon Dealer Match'}</p>
