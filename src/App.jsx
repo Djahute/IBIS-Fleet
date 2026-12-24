@@ -98,6 +98,7 @@ const AppShellContext = createContext({
   portalDriver: null,
   setPortalDriver: () => {},
   installAvailable: false,
+  installPromptAvailable: false,
   installApp: async () => {},
   signOutEverywhere: async () => {}
 })
@@ -411,8 +412,10 @@ async function removeDriverAvatar(photoUrl) {
 
 function Shell({ title, children, back }) {
   const navigate = useNavigate()
-  const { session, portalDriver, installAvailable, installApp, signOutEverywhere } = useContext(AppShellContext)
+  const location = useLocation()
+  const { session, portalDriver, installPromptAvailable, installApp, signOutEverywhere } = useContext(AppShellContext)
   const logoTaps = useRef({ count: 0, lastAt: 0 })
+  const [showInstallHelp, setShowInstallHelp] = useState(false)
 
   useEffect(() => {
     document.title = `${title} | Ibis Mobility & Fleet Services`
@@ -441,22 +444,23 @@ function Shell({ title, children, back }) {
     }
   }
 
+  function navLinkClass(path) {
+    const active = location.pathname === path
+    return `inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-0.5 py-1.5 text-[10px] font-semibold transition sm:px-2 sm:text-xs ${active ? 'bg-amber-400/10 text-amber-200' : 'text-slate-200 hover:bg-white/5 hover:text-amber-100'}`
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
-        <div className="relative z-10 mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-col gap-2 px-3 py-2.5 sm:px-6 sm:py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
           <div className="flex min-w-0 shrink-0 items-center">
             {back}
-            <button type="button" onClick={handleSecretLogoTap} className="shrink-0 focus-visible:drop-shadow-[0_0_8px_rgba(245,158,11,0.65)]" aria-label="Ibis Mobility & Fleet Services">
-              <span className="block sm:hidden"><img className="h-10 w-10 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" /></span>
-              <span className="ml-1 hidden max-w-[74px] flex-col text-left text-[7px] font-black uppercase leading-tight tracking-[0.1em] text-amber-100 min-[360px]:flex sm:hidden"><span>IBIS MOBILITY</span><span>&amp; FLEET SERVICES</span></span>
-              <span className="hidden items-center gap-2.5 sm:flex">
-                <img className="h-10 w-10 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" />
-                <span className="flex flex-col leading-none">
-                  <span className="whitespace-nowrap text-[15px] font-black tracking-[0.08em] text-white sm:text-lg">IBIS MOBILITY</span>
-                  <span className="mt-1 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-amber-300 sm:text-[10px]">&amp; FLEET SERVICES</span>
-                </span>
+            <button type="button" onClick={handleSecretLogoTap} className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:drop-shadow-[0_0_8px_rgba(245,158,11,0.65)]" aria-label="Ibis Mobility & Fleet Services">
+              <img className="h-9 w-9 shrink-0 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)]" src={__IBIS_EMBLEM_URL__} alt="" />
+              <span className="flex min-w-0 flex-col text-left leading-tight">
+                <span className="whitespace-nowrap text-sm font-bold tracking-wide text-white sm:text-base">IBIS MOBILITY &amp; FLEET SERVICES</span>
+                <span className="whitespace-nowrap text-[10px] uppercase tracking-[0.22em] text-amber-400/80">WORK-AND-PAY | ACCRA</span>
               </span>
             </button>
           </div>
@@ -466,22 +470,32 @@ function Shell({ title, children, back }) {
               <h1 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h1>
             </div>
           )}
-          <nav className="flex min-w-0 shrink items-center justify-end gap-1 sm:gap-1.5" aria-label="Main navigation">
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/">Home</Link>
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/apply"><span className="sm:hidden">Apply</span><span className="hidden sm:inline">Apply to Drive</span></Link>
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/list-vehicle"><span className="sm:hidden">List</span><span className="hidden sm:inline">List Asset</span></Link>
-            <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:text-amber-200 sm:px-2 sm:text-xs" to="/driver-portal"><span className="sm:hidden">Portal</span><span className="hidden sm:inline">Driver Portal</span></Link>
-            {installAvailable && (
+          <nav className="flex min-w-0 items-center justify-between gap-1 lg:justify-end lg:gap-1.5" aria-label="Main navigation">
+            <Link className={navLinkClass('/')} to="/">Home</Link>
+            <Link className={navLinkClass('/apply')} to="/apply">Apply to Drive</Link>
+            <Link className={navLinkClass('/list-vehicle')} to="/list-vehicle">List Asset</Link>
+            <Link className={navLinkClass('/driver-portal')} to="/driver-portal">Driver Portal</Link>
+            <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={installApp}
+                onClick={() => {
+                  if (installPromptAvailable) {
+                    setShowInstallHelp(false)
+                    installApp()
+                  } else {
+                    setShowInstallHelp((open) => !open)
+                  }
+                }}
+                aria-expanded={showInstallHelp}
+                aria-controls={showInstallHelp ? 'install-help' : undefined}
                 aria-label="Install App"
-                className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-amber-400/50 bg-gradient-to-r from-amber-400 to-yellow-300 px-2 py-1.5 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 transition hover:brightness-110 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-3 py-1.5 text-[10px] font-semibold text-slate-950 transition hover:brightness-110 sm:gap-1.5 sm:px-4 sm:text-xs"
               >
-                <Download size={13} aria-hidden="true" />
+                <Download className="hidden sm:block" size={13} aria-hidden="true" />
                 Install App
               </button>
-            )}
+              {showInstallHelp && <span id="install-help" role="status" aria-live="polite" className="absolute right-0 top-full z-[80] mt-2 w-64 rounded-xl border border-amber-400/30 bg-[#080E1E]/95 px-3 py-2.5 text-left text-xs font-medium text-amber-100 shadow-xl backdrop-blur-xl">Tap Browser Menu -&gt; Install App / Add to Home Screen</span>}
+            </div>
             {(session?.user || portalDriver || session?.user?.app_metadata?.role === 'operations_admin') && (
               <button type="button" onClick={handleSignOut} className={title === 'Driver Portal'
                 ? 'inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20'
@@ -495,11 +509,15 @@ function Shell({ title, children, back }) {
       {children}
       <footer className="concierge-bar fixed inset-x-0 bottom-0 z-[70] border-t border-amber-400/20 bg-[#090d16]/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
-          <p className="min-w-0 truncate text-[10px] font-semibold text-slate-200 sm:text-xs">Weija Operations Desk • +233 59 286 7978</p>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2 py-1.5 text-[9px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 sm:px-3 sm:text-xs" href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">WhatsApp Concierge</a>
-            <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[9px] font-semibold text-amber-200 transition hover:bg-amber-500/20 sm:px-3 sm:text-xs" href="tel:+233592867978">Call Desk</a>
-          </div>
+          {title === 'Executive Ownership'
+            ? <p className="w-full min-w-0 truncate whitespace-nowrap text-center text-[9px] font-semibold text-slate-200 sm:text-[10px]">Operations Desk: +233 59 286 7978 · Corridors: Weija-Mallam-Kasoa N1 | Abbosey Okai | Spintex | Tema · Platform: ibis-fleet.vercel.app</p>
+            : <>
+              <p className="min-w-0 truncate text-[10px] font-semibold text-slate-200 sm:text-xs">Weija Operations Desk • +233 59 286 7978</p>
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2 py-1.5 text-[9px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 sm:px-3 sm:text-xs" href={`https://wa.me/${IBIS_WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">WhatsApp Concierge</a>
+                <a className="inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[9px] font-semibold text-amber-200 transition hover:bg-amber-500/20 sm:px-3 sm:text-xs" href="tel:+233592867978">Call Desk</a>
+              </div>
+            </>}
         </div>
       </footer>
     </div>
@@ -1447,29 +1465,30 @@ function WelcomeLanding() {
   }, [])
 
   const fleetTracks = [
-    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', programTrack: 'Compact Cars', image: '/vehicles/compact-hatch.png', baseline: 750 },
-    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', programTrack: 'Electric Vehicles (EV)', image: '/vehicles/ev-seagull.png', baseline: 900 },
-    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', programTrack: 'Motorbikes (Work & Pay)', image: '/vehicles/bike-haojue125.png', baseline: 350 }
+    { key: 'Compact Car', label: 'Compact Car', category: 'Compact Car', programTrack: 'Compact Cars', image: '/vehicles/compact-hatch.png', baseline: 750, specs: '1.2L · Fuel Efficient · GPS Tracking' },
+    { key: 'Electric Vehicle (EV)', label: 'EV / Hybrid', category: 'Electric Vehicle (EV)', programTrack: 'Electric Vehicles (EV)', image: '/vehicles/ev-seagull.png', baseline: 900, specs: 'Zero Emissions · 250km Range · Low Maintenance' },
+    { key: 'Motorbike', label: 'Motorbike', category: 'Motorbike', programTrack: 'Motorbikes (Work & Pay)', image: '/vehicles/bike-haojue125.png', baseline: 350, specs: '125cc · Heavy-Duty Cargo · Comprehensive Cover' }
   ]
 
   return (
     <Shell title="Executive Ownership">
       <main className="welcome-landing mx-auto max-w-6xl space-y-3 px-4 py-3 sm:space-y-4 sm:px-6 sm:py-6">
-        <section className="welcome-hero relative isolate overflow-hidden rounded-2xl bg-[#060911] p-4 text-center shadow-2xl sm:p-6">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_50%_44%,rgba(245,158,11,0.2),rgba(245,158,11,0.07)_32%,transparent_68%)]" />
+        <div role="region" aria-labelledby="home-hero-heading" className="relative isolate overflow-hidden p-4 text-center sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(245,158,11,0.16)_0%,transparent_65%)]" />
           <div className="relative z-10">
-            <img className="mx-auto h-36 w-36 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_56%,transparent_75%)] drop-shadow-[0_14px_30px_rgba(245,158,11,0.22)] sm:h-48 sm:w-48" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
-            <h1 className="mx-auto mt-3 max-w-3xl text-2xl font-black leading-tight text-white sm:mt-4 sm:text-4xl">
-              Drive to Own or Monetize Your Fleet in Greater Accra
+            <img className="mx-auto h-36 w-36 object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_75%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_75%)] sm:h-44 sm:w-44" src={__IBIS_EMBLEM_URL__} alt="Ibis Mobility & Fleet Services shield crest" />
+            <h1 id="home-hero-heading" className="mx-auto mt-2 max-w-3xl text-2xl font-black leading-tight sm:mt-3 sm:text-4xl">
+              <span className="block bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-transparent">Drive to Own or Monetize</span>
+              <span className="block text-white">Your Fleet in Greater Accra</span>
             </h1>
-            <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade asset placement and driver onboarding across Ghana.</p>
-            <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-2">
-              <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-2 text-[9px] font-bold text-slate-950 hover:bg-amber-300 sm:px-3 sm:text-xs" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
-              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-amber-400/40 px-1.5 py-2 text-[9px] font-semibold text-amber-100 hover:bg-amber-400/10 sm:px-3 sm:text-xs" to="/list-vehicle">List Asset</Link>
-              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-slate-600 px-1.5 py-2 text-[9px] font-semibold text-slate-100 hover:border-amber-400/50 sm:px-3 sm:text-xs" to="/driver-portal">Driver Portal</Link>
+            <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">Institutional-grade Work-and-Pay (Rent-to-Own) and Asset Placement across Compact Cars, EVs, and Motorbikes.</p>
+            <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2">
+              <Link className="gold-rim inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:brightness-110" to="/apply">Apply to Drive <ChevronRight size={13} /></Link>
+              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/list-vehicle">List Asset</Link>
+              <Link className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/10" to="/driver-portal">Driver Portal</Link>
             </div>
           </div>
-        </section>
+        </div>
 
         <section className="rounded-2xl border border-amber-400/20 bg-[#090d16]/70 p-3 sm:p-4">
           <div className="mb-3 flex items-center justify-center gap-2">
@@ -1477,7 +1496,7 @@ function WelcomeLanding() {
             {rateError && <span className="text-[9px] text-slate-500">Showing starting rates</span>}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3">
-            {fleetTracks.map(({ key, label, category, programTrack, image, baseline }) => {
+            {fleetTracks.map(({ key, label, category, programTrack, image, baseline, specs }) => {
               const rate = liveRates[category]
               return <Link
                 key={key}
@@ -1486,12 +1505,12 @@ function WelcomeLanding() {
                 aria-label={`Apply for ${label}`}
                 className="flex min-w-0 flex-col rounded-xl border border-amber-400/20 bg-[#0d111a]/90 p-3 text-left transition hover:border-amber-400/50"
               >
-                <span className="block text-sm font-bold leading-tight text-slate-100 sm:text-base">{label}</span>
-                <span className="mt-1 block text-xs font-black leading-tight tabular-nums text-amber-300 sm:text-sm">From GHS {money(rate || baseline)}/wk · Rent-to-Own</span>
+                <span className="block truncate whitespace-nowrap text-[10px] font-bold leading-tight text-slate-100 sm:text-[11px]">{label} <span className="text-amber-300">· From GHS {money(rate || baseline)}/wk · Rent-to-Own</span></span>
                 <span className="mt-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10)_0%,transparent_70%)] p-1 sm:h-28">
                   <img className="h-full w-full object-contain mix-blend-lighten [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_86%)]" src={image} alt="" loading="lazy" />
                 </span>
-                <span className="mt-3 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
+                <span className="mt-1 block truncate text-center text-[9px] leading-tight text-slate-400 sm:text-[10px]">{specs}</span>
+                <span className="mt-2 inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-gradient-to-r from-amber-500 via-amber-300 to-yellow-500 px-2 text-[10px] font-black text-slate-950 shadow-sm shadow-amber-500/20 sm:text-xs">View Available Units</span>
               </Link>
             })}
           </div>
@@ -5862,11 +5881,10 @@ function App() {
   }, [])
 
   async function installApp() {
-    if (isIosSafari) {
-      window.dispatchEvent(new CustomEvent('ibis-toast', { detail: 'Tap Share, then Add to Home Screen.' }))
+    if (isIosSafari || !installPrompt) {
+      showFloatingToast('Tap Browser Menu -> Install App / Add to Home Screen')
       return
     }
-    if (!installPrompt) return
     try {
       await installPrompt.prompt()
       const { outcome } = await installPrompt.userChoice
@@ -5895,6 +5913,7 @@ function App() {
     portalDriver,
     setPortalDriver,
     installAvailable: !isInstalled && (Boolean(installPrompt) || isIosSafari),
+    installPromptAvailable: !isInstalled && Boolean(installPrompt),
     installApp,
     signOutEverywhere
   }}>
