@@ -130,53 +130,34 @@ const STANDARD_FLEET_CATALOG = [
   { name: 'Lifan / Sanya 150 Delivery', category: 'Motorbike', condition: 'Slightly Used', specs: '150cc • Reinforced Carrier Rack' }
 ]
 
-const COMMONS_PHOTO_LICENSES = {
-  'CC0': 'https://creativecommons.org/publicdomain/zero/1.0/',
-  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
-  'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/',
-  'CC BY 3.0 pl': 'https://creativecommons.org/licenses/by/3.0/pl/',
-  'CC BY-SA 2.0': 'https://creativecommons.org/licenses/by-sa/2.0/',
-  'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
-  'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/'
-}
-
-const commonsPhoto = (filename, sourceTitle, author, license, fit = 'cover') => ({
-  src: `/vehicles/${filename}`,
-  attribution: author,
-  license,
-  fit,
-  source: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(sourceTitle)}`,
-  licenseUrl: COMMONS_PHOTO_LICENSES[license]
-})
-
 const FLEET_VEHICLE_IMAGES = {
-  'Toyota Vitz': commonsPhoto('toyota-vitz.jpg', 'Toyota Vitz KSP130 1.0F.jpg', 'Ypy31', 'CC0'),
-  'Hyundai i10': commonsPhoto('hyundai-i10.jpg', 'Hyundai i10 173608156.jpg', 'Trop86', 'CC0'),
-  'Suzuki Swift': commonsPhoto('suzuki-swift.jpg', '2018 Suzuki Swift SZ5 Boosterjet SHVS 1.0 Front.jpg', 'Vauxford', 'CC BY-SA 4.0'),
-  'Kia Morning / Picanto': commonsPhoto('kia-picanto.jpg', 'Kia Picanto (JA; 2017).jpg', 'Jakub CA', 'CC BY 4.0'),
-  'Suzuki Alto / S-Presso': commonsPhoto('suzuki-alto.jpg', 'Suzuki Alto 800 GL 2011.jpg', 'RL GNZLZ', 'CC BY-SA 2.0'),
-  'Honda Fit / Jazz': commonsPhoto('honda-fit.jpg', '2020-2022 Honda Fit e-HEV Home.jpg', 'TTTNIS', 'CC0', 'contain'),
-  'Nissan Note': commonsPhoto('nissan-note.jpg', 'Nissan Note Mk2.jpg', 'KGC626', 'CC BY-SA 4.0'),
-  'Any Available Compact Car': { src: '/vehicles/compact-hatch.png' },
-  'Hyundai Grand i10 Sedan': commonsPhoto('grand-i10-sedan.jpg', 'Hyundai Grand I10 Sedan.jpg', 'Mohammed Hamad', 'CC BY-SA 4.0'),
-  'Toyota Corolla': commonsPhoto('toyota-corolla.jpg', '2010 Toyota Corolla S.jpg', 'TTTNIS', 'CC0'),
-  'Toyota Yaris': commonsPhoto('toyota-yaris.jpg', '2020-2024 Toyota Yaris.jpg', 'TTTNIS', 'CC0', 'contain'),
-  'Hyundai Elantra': commonsPhoto('hyundai-elantra.jpg', '2018 Hyundai Elantra SE, front left, 12-01-2022.jpg', 'MercurySable99', 'CC BY-SA 4.0'),
-  'Kia Rio': commonsPhoto('kia-rio.jpg', 'Moscow, Kia Rio silver, Aug 2025 01.jpg', 'Retired electrician', 'CC0'),
-  'BYD Seagull': commonsPhoto('byd-seagull.jpg', 'BYD Seagull 013.jpg', 'JustAnotherCarDesigner', 'CC0'),
-  'Wuling Bingo EV': commonsPhoto('wuling-bingo.jpg', 'Wuling Bingo 005.jpg', 'Quzhouliulian', 'CC0', 'contain'),
-  'Any Available EV': { src: '/vehicles/ev-seagull.png' },
-  'Any Available Electric Vehicle (EV)': { src: '/vehicles/ev-seagull.png' },
-  'BYD Dolphin': commonsPhoto('byd-dolphin.jpg', 'BYD Dolphin facelift 001.jpg', 'JustAnotherCarDesigner', 'CC0'),
-  'Geely Geometry E': commonsPhoto('geely-geometry-e.jpg', 'Geometry E 017.jpg', 'Zoerides', 'CC0', 'contain'),
-  'Nissan Leaf': commonsPhoto('nissan-leaf.jpg', 'Nissan Leaf SD RD 11 2018 1516.jpg', 'Mariordo (Mario Roberto Durán Ortiz)', 'CC BY-SA 4.0'),
-  'Haojue 115 / 125': commonsPhoto('haojue-115.jpg', 'Motorbike 20251202 131155.jpg', 'Josefito123', 'CC BY 4.0', 'contain'),
-  'Any Available Work & Pay Motorbike': { src: '/vehicles/bike-haojue125.png' },
-  'Boxer BM150': commonsPhoto('boxer-bm150.jpg', 'Bajaj Boxer BM 150.jpg', 'Axxter99', 'CC BY-SA 4.0'),
-  'Apsonic AP150': commonsPhoto('apsonic-ap150.jpg', 'Apsonic AP125-A.jpg', 'Anno16', 'CC0', 'contain'),
-  'Royal 150 Commercial': commonsPhoto('royal-150.jpg', 'Corven Hunter 150cc.jpg', 'Just a Man', 'CC BY 4.0', 'contain'),
-  'Haojue HJ150 / 190': commonsPhoto('haojue-hj150-190.jpg', 'Haojue HJ 150-9 2012 (9233660313).jpg', 'order_242 from Chile', 'CC BY-SA 2.0'),
-  'Lifan / Sanya 150 Delivery': commonsPhoto('lifan-150.jpg', 'Lifan KPV 150.jpg', 'Sporty76', 'CC BY 3.0', 'contain')
+  'Toyota Vitz': '/vehicles/compact-hatch.png',
+  'Hyundai i10': '/vehicles/compact-hatch.png',
+  'Suzuki Swift': '/vehicles/compact-hatch.png',
+  'Kia Morning / Picanto': '/vehicles/compact-hatch.png',
+  'Suzuki Alto / S-Presso': '/vehicles/compact-hatch.png',
+  'Honda Fit / Jazz': '/vehicles/compact-hatch.png',
+  'Nissan Note': '/vehicles/compact-hatch.png',
+  'Any Available Compact Car': '/vehicles/compact-hatch.png',
+  'Hyundai Grand i10 Sedan': '/vehicles/compact-sedan.png',
+  'Toyota Corolla': '/vehicles/compact-sedan.png',
+  'Toyota Yaris': '/vehicles/compact-sedan.png',
+  'Hyundai Elantra': '/vehicles/compact-sedan.png',
+  'Kia Rio': '/vehicles/compact-sedan.png',
+  'BYD Seagull': '/vehicles/ev-seagull.png',
+  'Wuling Bingo EV': '/vehicles/ev-seagull.png',
+  'Any Available EV': '/vehicles/ev-seagull.png',
+  'Any Available Electric Vehicle (EV)': '/vehicles/ev-seagull.png',
+  'BYD Dolphin': '/vehicles/ev-dolphin.png',
+  'Geely Geometry E': '/vehicles/ev-dolphin.png',
+  'Nissan Leaf': '/vehicles/ev-leaf.png',
+  'Haojue 115 / 125': '/vehicles/bike-haojue125.png',
+  'Any Available Work & Pay Motorbike': '/vehicles/bike-haojue125.png',
+  'Boxer BM150': '/vehicles/bike-boxer150.png',
+  'Apsonic AP150': '/vehicles/bike-apsonic150.png',
+  'Royal 150 Commercial': '/vehicles/bike-apsonic150.png',
+  'Haojue HJ150 / 190': '/vehicles/bike-hj150.png',
+  'Lifan / Sanya 150 Delivery': '/vehicles/bike-hj150.png'
 }
 
 function FleetVehicleVisual({ name = '', category = '', className = '' }) {
@@ -187,25 +168,14 @@ function FleetVehicleVisual({ name = '', category = '', className = '' }) {
   ))
   const image = FLEET_VEHICLE_IMAGES[vehicleName]
     || matchingModel?.[1]
-    || (vehicleName.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? FLEET_VEHICLE_IMAGES['Any Available EV'] : null)
-    || (vehicleName.startsWith('Any Available') && category === 'Motorbike' ? FLEET_VEHICLE_IMAGES['Any Available Work & Pay Motorbike'] : null)
-    || (vehicleName.startsWith('Any Available') ? FLEET_VEHICLE_IMAGES['Any Available Compact Car'] : null)
-    || (category === 'Electric Vehicle (EV)' ? FLEET_VEHICLE_IMAGES['Any Available EV'] : null)
-    || (category === 'Motorbike' ? FLEET_VEHICLE_IMAGES['Any Available Work & Pay Motorbike'] : null)
-    || FLEET_VEHICLE_IMAGES['Any Available Compact Car']
-  const isPhotograph = image.src.endsWith('.jpg')
+    || (vehicleName.startsWith('Any Available') && category === 'Electric Vehicle (EV)' ? '/vehicles/ev-seagull.png' : null)
+    || (vehicleName.startsWith('Any Available') && category === 'Motorbike' ? '/vehicles/bike-haojue125.png' : null)
+    || (vehicleName.startsWith('Any Available') ? '/vehicles/compact-hatch.png' : null)
+    || '/vehicles/compact-hatch.png'
 
   return (
-    <div className={`relative h-40 w-full overflow-hidden rounded-xl sm:h-44 ${isPhotograph ? 'border border-white/10 bg-[#0b0f19]' : 'flex items-center justify-center bg-gradient-to-b from-[#0b0f19]/60 to-[#060911]'} ${className}`}>
-      <img
-        src={image.src}
-        alt={`${vehicleName || 'Fleet vehicle'} ${isPhotograph ? 'photograph' : 'visual'}`}
-        title={image.attribution ? `Photo by ${image.attribution}. Source: ${image.source}. License: ${image.licenseUrl}` : undefined}
-        className={isPhotograph ? `h-full w-full ${image.fit === 'contain' ? 'object-contain' : 'object-cover'} object-center` : 'h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]'}
-      />
-      {isPhotograph && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/80 via-transparent to-transparent" />
-      )}
+    <div className={`h-40 w-full flex items-center justify-center rounded-xl bg-gradient-to-b from-[#0b0f19]/60 to-[#060911] sm:h-44 ${className}`}>
+      <img src={image} alt={`${vehicleName || 'Fleet vehicle'} visual`} className="h-full w-[88%] max-w-[280px] object-contain [mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_68%,transparent_95%)]" />
     </div>
   )
 }
