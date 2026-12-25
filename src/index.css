@@ -424,6 +424,14 @@ select:-webkit-autofill:focus {
   .ibis-logo-reveal {
     animation: ibisLogoReveal .78s cubic-bezier(.22, 1, .36, 1);
   }
+  .ibis-boot-progress {
+    width: 0%;
+    animation: ibis-boot-progress 1500ms cubic-bezier(.22, 1, .36, 1) forwards;
+  }
+  @keyframes ibis-boot-progress {
+    from { width: 0%; }
+    to { width: 100%; }
+  }
   @keyframes ibisGoldSweep {
     0%, 62% {
       left: -95%;

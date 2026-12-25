@@ -3624,13 +3624,16 @@ function GateQuestion({ label, value, onChange }) {
   })}</div></fieldset>
 }
 
-function BootSplash() {
+function BootSplash({ crestLoaded, onCrestLoad, isFadingOut }) {
   return (
     <div
       role="status"
       aria-label="Loading Ibis Mobility & Fleet Services"
       className="fixed inset-0 z-[200] flex min-h-screen items-center justify-center overflow-hidden px-6 text-center text-white"
       style={{
+        opacity: isFadingOut ? 0 : 1,
+        pointerEvents: isFadingOut ? 'none' : 'auto',
+        transition: 'opacity 250ms ease',
         backgroundColor: '#060911',
         backgroundImage: 'radial-gradient(ellipse at 50% 43%, rgba(190, 145, 61, 0.16), transparent 34%), radial-gradient(ellipse at 50% 50%, #111827 0%, #060911 72%)'
       }}
@@ -3641,7 +3644,11 @@ function BootSplash() {
           <img
             src="/ibis-emblem-5d.png"
             alt=""
-            className="relative h-full w-full object-contain"
+            loading="eager"
+            decoding="sync"
+            onLoad={onCrestLoad}
+            onError={onCrestLoad}
+            className={`relative h-full w-full object-contain ${crestLoaded ? 'ibis-logo-reveal' : 'opacity-0'}`}
           />
         </div>
         <h1 className="mt-2 text-xl font-medium uppercase leading-tight tracking-[0.16em] text-slate-100 sm:text-2xl">
@@ -3657,7 +3664,7 @@ function BootSplash() {
           aria-label="Loading"
           className="h-1 overflow-hidden rounded-full bg-amber-100/15"
         >
-          <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-amber-500 via-yellow-200 to-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.8)]" />
+          <div className="ibis-boot-progress h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-200 to-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.8)]" />
         </div>
       </div>
     </div>
@@ -5841,12 +5848,32 @@ function App() {
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(!supabase)
   const [portalDriver, setPortalDriver] = useState(null)
-  const [bootSplashElapsed, setBootSplashElapsed] = useState(false)
+  const [crestLoaded, setCrestLoaded] = useState(false)
+  const [bootAnimationDone, setBootAnimationDone] = useState(false)
+  const [bootSplashFadingOut, setBootSplashFadingOut] = useState(false)
+  const [bootSplashHidden, setBootSplashHidden] = useState(false)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setBootSplashElapsed(true), 700)
+    if (!crestLoaded || bootAnimationDone) return undefined
+    const timer = window.setTimeout(() => setBootAnimationDone(true), 1600)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [bootAnimationDone, crestLoaded])
+
+  useEffect(() => {
+    if (bootAnimationDone) return undefined
+    const timer = window.setTimeout(() => {
+      setCrestLoaded(true)
+      setBootAnimationDone(true)
+    }, 3500)
+    return () => window.clearTimeout(timer)
+  }, [bootAnimationDone])
+
+  useEffect(() => {
+    if (!crestLoaded || !authReady || !bootAnimationDone) return undefined
+    setBootSplashFadingOut(true)
+    const timer = window.setTimeout(() => setBootSplashHidden(true), 250)
+    return () => window.clearTimeout(timer)
+  }, [authReady, bootAnimationDone, crestLoaded])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -5968,7 +5995,11 @@ function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     {toast && <div role="status" aria-live="polite" aria-atomic="true" className="fixed bottom-24 left-1/2 z-[90] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-center text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl sm:bottom-4">{toast}</div>}
-    {(!bootSplashElapsed || !authReady) && <BootSplash />}
+    {!bootSplashHidden && <BootSplash
+      crestLoaded={crestLoaded}
+      onCrestLoad={() => setCrestLoaded(true)}
+      isFadingOut={bootSplashFadingOut}
+    />}
   </AppShellContext.Provider>
 }
 
