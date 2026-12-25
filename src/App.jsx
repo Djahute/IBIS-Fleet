@@ -3624,6 +3624,46 @@ function GateQuestion({ label, value, onChange }) {
   })}</div></fieldset>
 }
 
+function BootSplash() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading Ibis Mobility & Fleet Services"
+      className="fixed inset-0 z-[200] flex min-h-screen items-center justify-center overflow-hidden px-6 text-center text-white"
+      style={{
+        backgroundColor: '#060911',
+        backgroundImage: 'radial-gradient(ellipse at 50% 43%, rgba(190, 145, 61, 0.16), transparent 34%), radial-gradient(ellipse at 50% 50%, #111827 0%, #060911 72%)'
+      }}
+    >
+      <div className="flex w-full max-w-md flex-col items-center">
+        <div className="relative aspect-square w-[min(68vw,34vh,280px)]">
+          <div className="absolute inset-[12%] rounded-full bg-amber-300/20 blur-3xl" />
+          <img
+            src="/ibis-emblem-5d.png"
+            alt=""
+            className="relative h-full w-full object-contain"
+          />
+        </div>
+        <h1 className="mt-2 text-xl font-medium uppercase leading-tight tracking-[0.16em] text-slate-100 sm:text-2xl">
+          Ibis Mobility &amp; Fleet Services
+        </h1>
+        <p className="mt-3 text-xs font-medium uppercase tracking-[0.14em] text-amber-200/80 sm:text-sm">
+          Greater Accra <span aria-hidden="true">•</span> Work-and-Pay
+        </p>
+      </div>
+      <div className="absolute bottom-[8%] left-1/2 w-[min(72vw,340px)] -translate-x-1/2">
+        <div
+          role="progressbar"
+          aria-label="Loading"
+          className="h-1 overflow-hidden rounded-full bg-amber-100/15"
+        >
+          <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-amber-500 via-yellow-200 to-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.8)]" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AdminPage() {
   const navigate = useNavigate()
   const [session, setSession] = useState(null)
@@ -5801,6 +5841,12 @@ function App() {
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(!supabase)
   const [portalDriver, setPortalDriver] = useState(null)
+  const [bootSplashElapsed, setBootSplashElapsed] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBootSplashElapsed(true), 700)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -5842,13 +5888,6 @@ function App() {
   }, [authReady, location.pathname, navigate, portalDriver, session])
 
   useEffect(() => {
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' })
-        .catch((registrationError) => {
-          console.error('Service worker registration failed.', registrationError)
-        })
-    }
-
     const userAgent = navigator.userAgent
     const isIosDevice = /iPad|iPhone|iPod/i.test(userAgent)
       || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -5929,6 +5968,7 @@ function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     {toast && <div role="status" aria-live="polite" aria-atomic="true" className="fixed bottom-24 left-1/2 z-[90] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-[#080E1E]/95 px-4 py-3 text-center text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-xl sm:bottom-4">{toast}</div>}
+    {(!bootSplashElapsed || !authReady) && <BootSplash />}
   </AppShellContext.Provider>
 }
 
