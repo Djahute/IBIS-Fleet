@@ -88,8 +88,8 @@ export function Shell({ title, children, back }) {
   function renderBrand(workspace = false) {
     return <div className="flex min-w-0 shrink-0 items-center">
       {back}
-      <div className="flex min-w-0 items-center gap-2">
-        <img className="h-10 w-10 shrink-0 object-contain sm:h-11 sm:w-11" src="/ibis-emblem-5d.png" alt="" />
+      <div className="flex min-w-0 items-center gap-3.5">
+        <img className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_4px_14px_rgba(245,158,11,0.28)] sm:h-14 sm:w-14" src="/ibis-emblem-5d.png" alt="" />
         {workspace
           ? <span className="whitespace-nowrap bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-[9px] font-black tracking-[0.06em] text-transparent sm:text-xs">IBIS MOBILITY &amp; FLEET SERVICES</span>
           : <span className="flex min-w-0 flex-col text-left leading-tight">
@@ -112,7 +112,7 @@ export function Shell({ title, children, back }) {
       <header className="app-header relative overflow-hidden text-white shadow-lg">
         <div className="h-1 bg-gradient-to-r from-amber-700 via-goldfleet to-amber-200" />
         {workspaceMode
-          ? <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 md:flex-nowrap">
+          ? <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-3 sm:px-6 md:flex-nowrap">
             {renderBrand(true)}
             <div className="order-3 flex basis-full justify-center md:order-none md:basis-auto md:flex-1">
               <span className="inline-flex min-h-8 items-center rounded-lg border border-amber-400/30 bg-[#171306] px-3 py-1 text-[9px] font-bold tracking-[0.12em] text-amber-200 sm:text-[10px]">
@@ -123,7 +123,7 @@ export function Shell({ title, children, back }) {
               {renderWorkspaceSignOut()}
             </div>
           </div>
-          : <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3 lg:flex-nowrap lg:gap-4">
+          : <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6 lg:flex-nowrap lg:gap-4">
             {renderBrand()}
             <button
               type="button"
