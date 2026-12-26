@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import SignatureCanvas from 'react-signature-canvas'
 import { Download, UserRound, X } from 'lucide-react'
 import { Field, Notice } from './CommonUI.jsx'
-import { buttonClass, inputClass, money, secondaryButtonClass } from '../lib/constants.js'
+import { buttonClass, inputClass, money, secondaryButtonClass } from '../lib/catalog.js'
 
 export function DealerPortrait({ driver }) {
   const [failed, setFailed] = useState(false)

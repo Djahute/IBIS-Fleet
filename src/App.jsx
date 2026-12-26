@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from './lib/supabase.js'
-import { AppShellContext } from './components/AppShellContext.jsx'
+import { AppShellContext } from './components/Navbar.jsx'
 import { BootSplash } from './components/BootSplash.jsx'
-import { DRIVER_PORTAL_PATH, money } from './lib/constants.js'
-import { Shell } from './components/Shell.jsx'
+import { DRIVER_PORTAL_PATH, money } from './lib/catalog.js'
+import { Shell } from './components/Navbar.jsx'
 import { showFloatingToast } from './lib/helpers.js'
 
 const ApplyPage = React.lazy(() => import('./pages/ApplyPage.jsx'))

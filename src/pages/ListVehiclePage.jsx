@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Check, CircleCheck, MapPin, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
-import { DIASPORA_COUNTRIES, GREATER_ACCRA_ZONES, VEHICLE_PHOTO_BUCKET, buttonClass, inputClass, secondaryButtonClass } from '../lib/constants.js'
+import { DIASPORA_COUNTRIES, GREATER_ACCRA_ZONES, VEHICLE_PHOTO_BUCKET, buttonClass, inputClass, secondaryButtonClass } from '../lib/catalog.js'
 import { Field, Notice } from '../components/CommonUI.jsx'
 import { GhanaPhoneField, InternationalPhoneField } from '../components/PhoneFields.jsx'
-import { Shell } from '../components/Shell.jsx'
+import { Shell } from '../components/Navbar.jsx'
 import { compressImage } from '../lib/helpers.js'
 import { isValidE164PhoneNumber, isValidGhanaPhoneNumber, phoneCountryForResidence, phoneValueForCountry } from '../lib/phoneUtils.js'
 

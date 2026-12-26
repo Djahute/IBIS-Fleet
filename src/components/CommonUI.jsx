@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CarFront, Check, X } from 'lucide-react'
-import { money } from '../lib/constants.js'
+import { money } from '../lib/catalog.js'
 
 export function GoogleIcon() {
   return (

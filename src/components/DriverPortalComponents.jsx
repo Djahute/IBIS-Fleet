@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CarFront, Check, CircleCheck, Clock3, Copy, Star, UserRound, X } from 'lucide-react'
-import { ANY_AVAILABLE_VEHICLE, DRIVER_PORTAL_PATH, money, secondaryButtonClass } from '../lib/constants.js'
+import { ANY_AVAILABLE_VEHICLE, DRIVER_PORTAL_PATH, money, secondaryButtonClass } from '../lib/catalog.js'
 import { normalizeGhanaPhoneNumber } from '../lib/phoneUtils.js'
 import { showFloatingToast, vehicleSummary } from '../lib/helpers.js'
 

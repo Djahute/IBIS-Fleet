@@ -1,5 +1,5 @@
 import { Check, ShieldCheck, Trash2 } from 'lucide-react'
-import { deleteButtonClass } from '../lib/constants.js'
+import { deleteButtonClass } from '../lib/catalog.js'
 
 export function BulkActionBar({ itemCount, itemLabel, selectedCount, allSelected, onToggleAll, onClear, onVerify, onPlace, canPlace = true, onDelete, busy }) {
   if (!itemCount) return null

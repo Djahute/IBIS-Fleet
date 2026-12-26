@@ -1,4 +1,4 @@
-import { FLEET_VEHICLE_IMAGES } from '../lib/constants.js'
+import { FLEET_VEHICLE_IMAGES } from '../lib/catalog.js'
 
 export function FleetVehicleVisual({ name = '', category = '', className = '' }) {
   const vehicleName = String(name || '')

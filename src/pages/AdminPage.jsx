@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Eye, IdCard, LockKeyhole, Mail, MapPin, ShieldCheck, Trash2, X, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
-import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, adminNotesButtonClass, adminTabLabels, buttonClass, deleteButtonClass, driverStatuses, idReviewButtonClass, inputClass, money, secondaryButtonClass, tabs } from '../lib/constants.js'
+import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, adminNotesButtonClass, adminTabLabels, buttonClass, deleteButtonClass, driverStatuses, idReviewButtonClass, inputClass, money, secondaryButtonClass, tabs } from '../lib/catalog.js'
 import { BulkActionBar } from '../components/BulkActionBar.jsx'
 import { DriverPortalActions, DriverPortalPreviewModal } from '../components/DriverPortalComponents.jsx'
 import { Field, Notice } from '../components/CommonUI.jsx'
 import { FleetVehicleVisual } from '../components/FleetVehicleVisual.jsx'
 import { Inventory } from '../components/Inventory.jsx'
-import { Shell } from '../components/Shell.jsx'
+import { Shell } from '../components/Navbar.jsx'
 import { downloadCsv, driverAvatarObjectPath, formatDayMonth, parseDriverAdminNotes, readDriverRemittanceHistory, remittanceProofFromStorageObject, remittanceProofMetadata, removeDriverAvatar, removeGhanaCardPhoto, serializeDriverAdminNotes, showFloatingToast, vehicleSummary, writeDriverRemittanceHistory } from '../lib/helpers.js'
 import { isValidGhanaPhoneNumber, normalizeGhanaPhoneNumber } from '../lib/phoneUtils.js'
 
@@ -181,11 +181,24 @@ export function AdminPage() {
           const previous = latestProofs.get(proof.paymentId)
           if (!previous || proof.version > previous.version) latestProofs.set(proof.paymentId, proof)
         })
-        if (active) {
-          setRemittanceProofs([...latestProofs.values()]
-            .sort((first, second) => (Date.parse(second.submittedAt) || 0) - (Date.parse(first.submittedAt) || 0)
-              || second.version - first.version)
-            .slice(0, 100))
+        const latestProofList = [...latestProofs.values()]
+          .sort((first, second) => (Date.parse(second.submittedAt) || 0) - (Date.parse(first.submittedAt) || 0)
+            || second.version - first.version)
+          .slice(0, 100)
+        if (active) setRemittanceProofs(latestProofList)
+        if (latestProofList.length) {
+          try {
+            const { data: signedReceipts, error: signedReceiptsError } = await supabase.storage
+              .from(GHANA_CARD_BUCKET)
+              .createSignedUrls(latestProofList.map((proof) => proof.receiptPath), 300)
+            if (signedReceiptsError) throw signedReceiptsError
+            if (active) setRemittanceProofs(latestProofList.map((proof, index) => ({
+              ...proof,
+              receiptUrl: signedReceipts?.[index]?.signedUrl || ''
+            })))
+          } catch (previewError) {
+            if (active) setRemittanceProofError(previewError instanceof Error ? `Receipt previews could not be loaded: ${previewError.message}` : 'Receipt previews could not be loaded.')
+          }
         }
       } catch (loadError) {
         if (active) setRemittanceProofError(loadError instanceof Error ? `Remittance proofs could not be loaded: ${loadError.message}` : 'Remittance proofs could not be loaded.')
@@ -373,7 +386,7 @@ export function AdminPage() {
         <section aria-labelledby="remittance-admin-title" className="mb-6 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-xl shadow-black/20 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 id="remittance-admin-title" className="text-sm font-black uppercase tracking-[0.12em] text-amber-100">Weekly Remittance Proofs</h2>
+              <h2 id="remittance-admin-title" className="text-sm font-black uppercase tracking-[0.12em] text-amber-100">Weekly Remittance Verification Queue</h2>
               <p className="mt-1 text-xs text-slate-400">{remittanceProofs.length} recent proof{remittanceProofs.length === 1 ? '' : 's'} · {remittanceProofs.filter((proof) => proof.status === 'Pending Verification').length} pending verification</p>
             </div>
             <button type="button" className="shrink-0 rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-400/20 disabled:opacity-60" onClick={() => setRemittanceRefreshKey((current) => current + 1)} disabled={remittanceProofLoading}>
@@ -401,6 +414,14 @@ export function AdminPage() {
                       </div>
                       <span className={`max-w-full shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass}`}>{proof.status}</span>
                     </div>
+                    {proof.receiptUrl
+                      ? <a className="mt-3 inline-flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/70 p-2 text-xs font-semibold text-slate-100 hover:border-amber-400/40" href={proof.receiptUrl} target="_blank" rel="noreferrer">
+                        <img className="h-16 w-20 rounded-md bg-black/30 object-cover" src={proof.receiptUrl} alt={`${proof.driverName} remittance receipt thumbnail`} loading="lazy" />
+                        View Full Receipt
+                      </a>
+                      : <button type="button" className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700/60 disabled:opacity-60" onClick={() => openRemittanceReceipt(proof)} disabled={remittanceReceiptLoadingId === proof.paymentId}>
+                        {remittanceReceiptLoadingId === proof.paymentId ? 'Opening…' : 'View Full Receipt'}
+                      </button>}
                     <dl className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
                       <div className="min-w-0 rounded-lg bg-slate-900/70 p-2">
                         <dt className="text-[11px] text-slate-400">Amount Paid</dt>
@@ -413,16 +434,11 @@ export function AdminPage() {
                     </dl>
                     <p className="mt-2 text-xs text-slate-500">Submitted {Number.isNaN(submittedDate.getTime()) ? 'date unavailable' : submittedDate.toLocaleString('en-GH')}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {proof.receiptUrl
-                        ? <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700/60" href={proof.receiptUrl} target="_blank" rel="noreferrer">View Receipt</a>
-                        : <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700/60 disabled:opacity-60" onClick={() => openRemittanceReceipt(proof)} disabled={remittanceReceiptLoadingId === proof.paymentId}>
-                          {remittanceReceiptLoadingId === proof.paymentId ? 'Opening…' : 'View Receipt'}
-                        </button>}
-                      {proof.status !== 'Verified Paid' && <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-500/20 disabled:opacity-60" onClick={() => updateRemittanceProofStatus(proof, 'Verified Paid')} disabled={Boolean(remittanceActionId)}>
+                      {proof.status !== 'Verified Paid' && <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-amber-300/40 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-3 py-2 text-xs font-bold text-slate-950 hover:brightness-110 disabled:opacity-60" onClick={() => updateRemittanceProofStatus(proof, 'Verified Paid')} disabled={Boolean(remittanceActionId)}>
                         {remittanceActionId === proof.paymentId ? 'Saving…' : 'Verify & Credit Payment'}
                       </button>}
                       {proof.status !== 'Flagged' && <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/20 disabled:opacity-60" onClick={() => updateRemittanceProofStatus(proof, 'Flagged')} disabled={Boolean(remittanceActionId)}>
-                        Flag
+                        Flag Payment
                       </button>}
                     </div>
                   </article>
@@ -938,7 +954,7 @@ export function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onR
                     {guarantorPhone && isValidGhanaPhoneNumber(guarantorPhone)
                       ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                         <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{guarantorPhone}</a>
-                        <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(whatsappMessage)}`} target="_blank" rel="noreferrer">Verify via WhatsApp</a>
+                        <a className="inline-flex min-h-8 items-center rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(whatsappMessage)}`} target="_blank" rel="noreferrer">Verify via WhatsApp</a>
                       </div>
                       : <p className="mt-2 text-sm text-slate-500">{guarantorPhone ? 'A valid Ghana phone number is required for WhatsApp verification.' : 'Phone not provided'}</p>}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700 pt-3">
@@ -953,8 +969,8 @@ export function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onR
                         />
                         <span>Guarantor {number} Verified</span>
                       </label>
-                      {verification?.verified && <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200">
-                        Verified • {formatDayMonth(verification.verifiedAt)}
+                      {verification?.verified && <span className="shrink-0 rounded-full border border-amber-300/40 bg-amber-400/10 px-2 py-1 text-[11px] font-semibold text-amber-100">
+                        Guarantor {number} Verified • {formatDayMonth(verification.verifiedAt)}
                       </span>}
                     </div>
                   </div>

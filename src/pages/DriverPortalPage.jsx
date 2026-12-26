@@ -2,12 +2,12 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Camera, CarFront, Check, ChevronRight, CircleCheck, Clock3, LockKeyhole, MapPin, Phone, RefreshCw, ShieldCheck, Star, UserRound, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
-import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, GREATER_ACCRA_RADAR_SECTORS, IBIS_WHATSAPP_NUMBER, REMITTANCE_NETWORKS, TRAFFITECH_CAMERA_FALLBACKS, buttonClass, inputClass, money, secondaryButtonClass } from '../lib/constants.js'
-import { AppShellContext } from '../components/AppShellContext.jsx'
+import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, GREATER_ACCRA_RADAR_SECTORS, IBIS_WHATSAPP_NUMBER, REMITTANCE_NETWORKS, TRAFFITECH_CAMERA_FALLBACKS, buttonClass, inputClass, money, secondaryButtonClass } from '../lib/catalog.js'
+import { AppShellContext } from '../components/Navbar.jsx'
 import { Field, GoogleIcon, Notice } from '../components/CommonUI.jsx'
 import { PerimeterRadar } from '../components/PerimeterRadar.jsx'
 import { PortalProgressStep } from '../components/DriverPortalComponents.jsx'
-import { Shell } from '../components/Shell.jsx'
+import { Shell } from '../components/Navbar.jsx'
 import { compressImage, driverPortraitImage, haversineDistanceMeters, initialBearingDegrees, mergeTraffitechCameras, playCameraProximityChime, readDriverRemittanceHistory, remittanceProofMetadata, showFloatingToast, writeDriverRemittanceHistory } from '../lib/helpers.js'
 import { isValidGhanaPhoneNumber, normalizeGhanaPhoneNumber } from '../lib/phoneUtils.js'
 
@@ -1041,7 +1041,7 @@ export function DriverPortalPage() {
               <input className={inputClass} type="text" maxLength={120} value={transactionReference} onChange={(event) => setTransactionReference(event.target.value)} placeholder="Enter the payment reference" required />
             </label>
             <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-200">
-              <span>Receipt Screenshot</span>
+              <span>Receipt Screenshot Upload</span>
               <input
                 ref={remittanceReceiptInputRef}
                 className="block w-full min-w-0 rounded-lg border border-slate-600 bg-[#080E1E] px-3 py-2 text-sm text-slate-200 file:mr-3 file:rounded-md file:border-0 file:bg-amber-400 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-950"
@@ -1057,11 +1057,11 @@ export function DriverPortalPage() {
             {remittanceError && <p role="alert" className="break-words rounded-lg border border-rose-400/30 bg-rose-950/40 p-3 text-sm text-rose-200">{remittanceError}</p>}
             {remittanceNotice && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-950/30 p-3 text-sm text-emerald-200">{remittanceNotice}</p>}
             <button className={`${buttonClass} w-full sm:w-auto`} type="submit" disabled={remittanceSubmitting}>
-              {remittanceSubmitting ? 'Uploading Receipt…' : 'Submit Remittance Proof'}
+              {remittanceSubmitting ? 'Uploading Receipt…' : 'Submit Proof for Verification'}
             </button>
           </form>}
         <div className="mt-5 border-t border-slate-700 pt-4">
-          <h3 className="text-sm font-bold text-slate-100">Remittance History</h3>
+          <h3 className="text-sm font-bold text-slate-100">Your Remittance History</h3>
           {visibleRemittanceHistory.length === 0
             ? <p className="mt-2 text-sm text-slate-400">No weekly remittance proofs submitted on this device.</p>
             : <div className="mt-3 space-y-2">
