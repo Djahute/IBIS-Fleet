@@ -125,7 +125,10 @@ function App() {
   const navigate = useNavigate()
   const location = useLocation()
   const [installPrompt, setInstallPrompt] = useState(null)
-  const [isInstalled, setIsInstalled] = useState(false)
+  const [isInstalled, setIsInstalled] = useState(() => (
+    window.matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone === true
+  ))
   const [isIosSafari, setIsIosSafari] = useState(false)
   const [toast, setToast] = useState('')
   const [session, setSession] = useState(null)
@@ -262,6 +265,7 @@ function App() {
   return <AppShellContext.Provider value={{
     session,
     portalDriver,
+    isInstalled,
     setPortalDriver,
     installAvailable: !isInstalled && (Boolean(installPrompt) || isIosSafari),
     installPromptAvailable: !isInstalled && Boolean(installPrompt),
