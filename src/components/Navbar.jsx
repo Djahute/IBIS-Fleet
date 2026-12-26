@@ -168,10 +168,6 @@ export function Shell({ title, children, back }) {
               </div>
             </>}
           </div>
-          {!workspaceMode && <div className="mt-1 flex justify-end gap-3 text-[9px] text-slate-500">
-            <Link className="transition hover:text-amber-200" to="/dealer-view">Dealer View</Link>
-            <Link className="transition hover:text-amber-200" to="/admin">Admin</Link>
-          </div>}
         </div>
       </footer>
     </div>
