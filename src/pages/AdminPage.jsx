@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, IdCard, LockKeyhole, Mail, MapPin, ShieldCheck, Trash2, X, MessageCircle } from 'lucide-react'
+import { Copy, Eye, IdCard, LockKeyhole, Mail, MapPin, ShieldCheck, Trash2, X, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
-import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, adminNotesButtonClass, adminTabLabels, buttonClass, deleteButtonClass, driverStatuses, idReviewButtonClass, inputClass, money, secondaryButtonClass, tabs } from '../lib/catalog.js'
+import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, DRIVER_PORTAL_PATH, GHANA_CARD_BUCKET, adminNotesButtonClass, adminTabLabels, buttonClass, deleteButtonClass, driverStatuses, idReviewButtonClass, inputClass, money, secondaryButtonClass, tabs } from '../lib/catalog.js'
 import { BulkActionBar } from '../components/BulkActionBar.jsx'
-import { DriverPortalActions, DriverPortalPreviewModal } from '../components/DriverPortalComponents.jsx'
+import { DriverPortalPreviewModal } from '../components/DriverPortalComponents.jsx'
 import { Field, Notice } from '../components/CommonUI.jsx'
 import { FleetVehicleVisual } from '../components/FleetVehicleVisual.jsx'
 import { Inventory } from '../components/Inventory.jsx'
@@ -926,7 +926,7 @@ export function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onR
                     {messageUrl
                       ? <a className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:underline" href={messageUrl} target="_blank" rel="noreferrer"><MessageCircle size={14} aria-hidden="true" />Message on WhatsApp</a>
                       : <span className="text-xs text-slate-500">WhatsApp unavailable · no phone number</span>}
-                    <DriverPortalActions driver={driver} />
+                    <AdminDriverPortalActions driver={driver} />
                   </div>
                 </div>
               </div>
@@ -1272,6 +1272,45 @@ export function GhanaCardReview({ driver, onDecline, onVerify, onPreview }) {
       </section>
     </div>}
   </>
+}
+
+function AdminDriverPortalActions({ driver }) {
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const phone = String(driver.phone_number || '').trim()
+  const identifier = phone
+    ? phone
+    : String(driver.email || '').trim().toLowerCase()
+  const portalUrl = new URL(DRIVER_PORTAL_PATH, window.location.origin)
+  if (identifier) portalUrl.searchParams.set('identifier', identifier)
+  const whatsappUrl = phone
+    ? `https://wa.me/${normalizeGhanaPhoneNumber(phone)}?text=${encodeURIComponent(`Hello ${driver.full_name}, your Ibis Mobility & Fleet Services Driver Portal is ready. Sign in with your phone number and private 4-digit PIN. Open your portal: ${portalUrl.href}. Regards, Ibis Mobility & Fleet Services.`)}`
+    : ''
+
+  async function copyPortalLink() {
+    setError('')
+    try {
+      if (!identifier) throw new Error('This driver has no phone number or email to prefill.')
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.')
+      await navigator.clipboard.writeText(portalUrl.href)
+      setCopied(true)
+      showFloatingToast('Copied!')
+    } catch (copyError) {
+      setError(copyError instanceof Error ? copyError.message : 'The Driver Portal link could not be copied.')
+    }
+  }
+
+  return <div>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25" onClick={copyPortalLink}>
+        <Copy size={14} aria-hidden="true" />{copied ? 'Copied!' : 'Copy Driver Portal Link'}
+      </button>
+      {whatsappUrl
+        ? <a className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/25" href={whatsappUrl} target="_blank" rel="noreferrer">Send Portal Link via WhatsApp</a>
+        : <button type="button" className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-400" disabled>Send Portal Link via WhatsApp</button>}
+    </div>
+    {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+  </div>
 }
 
 export function ShowcaseLauncher({ navigate }) {

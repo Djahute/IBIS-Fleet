@@ -14,7 +14,9 @@ import { isValidGhanaPhoneNumber, normalizeGhanaPhoneNumber } from '../lib/phone
 export function DriverPortalPage() {
   const { portalDriver, setPortalDriver } = useContext(AppShellContext)
   const [phone, setPhone] = useState('')
-  const [identifier, setIdentifier] = useState('')
+  const [identifier, setIdentifier] = useState(() => (
+    new URLSearchParams(window.location.search).get('identifier')?.trim() || ''
+  ))
   const [pin, setPin] = useState('')
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
@@ -126,14 +128,26 @@ export function DriverPortalPage() {
         setProfile(null)
         setPortalDriver(null)
         setPhone('')
-        setIdentifier('')
+        setIdentifier(new URLSearchParams(window.location.search).get('identifier')?.trim() || '')
         setPin('')
         return
       }
       try {
+        const googleIdentity = session.user.identities?.find((identity) => identity.provider === 'google')
+        const identityData = googleIdentity?.identity_data
+        const verifiedEmail = String(identityData?.email || '').trim().toLowerCase()
+        const sessionEmail = String(session.user.email || '').trim().toLowerCase()
+        const emailVerified = identityData?.email_verified === true
+          || identityData?.email_verified === 'true'
+          || (identityData?.email_verified == null && Boolean(session.user.email_confirmed_at))
+        if (!googleIdentity || !verifiedEmail || !emailVerified || verifiedEmail !== sessionEmail) {
+          throw new Error('Continue with a Google account that has a verified email address.')
+        }
         const { data, error: authProfileError } = await supabase.rpc('get_driver_portal_profile_by_auth')
         if (authProfileError) throw authProfileError
-        if (!data) throw new Error('No driver profile is linked to this Google account.')
+        if (!data) {
+          throw new Error(`No driver application matches the verified Google email ${verifiedEmail}. Use the email from your application or sign in with your phone and PIN.`)
+        }
         if (!active) return
         const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences')
         if (avatarError) throw avatarError
@@ -146,7 +160,14 @@ export function DriverPortalPage() {
         setIdentifier(data.email || data.phone || '')
         setAvatarFailed(false)
       } catch (authProfileError) {
-        if (active) setError(authProfileError instanceof Error ? authProfileError.message : 'The signed-in account could not be matched to a driver profile.')
+        const message = authProfileError instanceof Error
+          ? authProfileError.message
+          : typeof authProfileError === 'string' && authProfileError.trim()
+            ? authProfileError.trim()
+            : authProfileError && typeof authProfileError === 'object' && 'message' in authProfileError
+              ? String(authProfileError.message)
+              : 'The signed-in account could not be matched to a driver profile.'
+        if (active) setError(message)
       }
     }
     supabase.auth.getSession()
@@ -409,44 +430,56 @@ export function DriverPortalPage() {
 
   async function logIn(event) {
     event.preventDefault()
-    if (!identifier.trim()) { setError('Enter your Email Address or Phone Number.'); return }
-    if (!/^\d{4}$/.test(pin)) { setError('Enter your four-digit Portal PIN.'); return }
+    const trimmedIdentifier = identifier.trim()
+    const isEmail = trimmedIdentifier.includes('@')
+    const normalizedIdentifier = isEmail
+      ? trimmedIdentifier.toLowerCase()
+      : normalizeGhanaPhoneNumber(trimmedIdentifier)
+    const normalizedPin = pin.trim()
+    if (!trimmedIdentifier) { setError('Enter your Email Address or Phone Number.'); return }
+    if (!isEmail && !isValidGhanaPhoneNumber(trimmedIdentifier)) {
+      setError('Enter a valid email address or Ghana phone number, such as 024 123 4567 or +233 24 123 4567.')
+      return
+    }
+    if (!/^\d{4}$/.test(normalizedPin)) { setError('Enter your four-digit Portal PIN.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     enableProximitySound()
     setBusy(true)
     setError('')
     try {
       const { data, error: loginError } = await supabase.rpc('get_driver_portal_profile', {
-        p_identifier: identifier.trim(),
-        p_pin: pin
+        p_identifier: normalizedIdentifier,
+        p_pin: normalizedPin
       })
       if (loginError) {
-        const isLockout = loginError.message.startsWith('Too many attempts.')
-        setError(isLockout
-          ? loginError.message
-          : loginError.code === '28000'
-            ? 'We could not find a driver profile for that phone number and PIN. Check your details and try again.'
-            : loginError.message)
+        setError(loginError.message || 'Driver sign-in failed. Check your email or phone number and PIN.')
         return
       }
       if (data?.auth_error) {
         setError(data.auth_error)
         return
       }
-      if (!data) { setError('We could not find a driver profile for that phone number and PIN. Check your details and try again.'); return }
+      if (!data) {
+        setError(`No driver profile matched that ${isEmail ? 'email address' : 'phone number'} and PIN. Check both values and try again.`)
+        return
+      }
       setPhone(data.phone || '')
-      setIdentifier(identifier.trim())
+      setIdentifier(normalizedIdentifier)
       setAvatarFailed(false)
       const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
-        p_identifier: identifier.trim(),
-        p_pin: pin
+        p_identifier: normalizedIdentifier,
+        p_pin: normalizedPin
       })
       if (avatarError) throw avatarError
       const nextProfile = applySavedAvatarPreference({ ...data, ...avatarPreferences })
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
     } catch (loginError) {
-      setError(loginError instanceof Error ? loginError.message : 'The Driver Portal could not be opened.')
+      setError(loginError instanceof Error
+        ? loginError.message
+        : typeof loginError === 'string' && loginError.trim()
+          ? loginError.trim()
+          : 'An unexpected error prevented the Driver Portal from opening.')
     } finally {
       setBusy(false)
     }
