@@ -55,16 +55,38 @@ export function AdminPage() {
   useEffect(() => {
     if (!supabase) return undefined
     let active = true
+    try {
+      const savedSession = JSON.parse(window.localStorage.getItem('ibis_admin_session') || 'null')
+      if (savedSession?.user) setSession(savedSession)
+    } catch (storageError) {
+      setError(`The saved Operations session could not be loaded: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+    }
     supabase.auth.getSession()
       .then(({ data, error: sessionError }) => {
         if (!active) return
         if (sessionError) setError(sessionError.message)
         setSession(data.session)
+        if (data.session) {
+          try {
+            window.localStorage.setItem('ibis_admin_session', JSON.stringify(data.session))
+          } catch (storageError) {
+            setError(`The Operations session could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+          }
+        }
       })
       .catch((sessionError) => {
         if (active) setError(sessionError instanceof Error ? sessionError.message : 'Operations authentication could not be checked.')
       })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => setSession(currentSession))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+      setSession(currentSession)
+      if (currentSession) {
+        try {
+          window.localStorage.setItem('ibis_admin_session', JSON.stringify(currentSession))
+        } catch (storageError) {
+          setError(`The Operations session could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+        }
+      }
+    })
     return () => {
       active = false
       subscription.unsubscribe()
@@ -73,6 +95,11 @@ export function AdminPage() {
 
   useEffect(() => {
     const handleGlobalSignOut = () => {
+      try {
+        window.localStorage.removeItem('ibis_admin_session')
+      } catch (storageError) {
+        setError(`The Operations session could not be cleared: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
       setSession(null)
       setEmail('')
       setPassword('')
@@ -318,8 +345,21 @@ export function AdminPage() {
     if (!supabase) { setError(supabaseSetupMessage); return }
     setBusy(true)
     try {
-      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-      if (authError) setError(authError.message)
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      if (authError) {
+        setError(authError.message)
+        return
+      }
+      if (!data.session) {
+        setError('Operations sign-in did not return a session.')
+        return
+      }
+      setSession(data.session)
+      try {
+        window.localStorage.setItem('ibis_admin_session', JSON.stringify(data.session))
+      } catch (storageError) {
+        setError(`You are signed in, but the Operations session could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
     } catch (authError) {
       setError(authError instanceof Error ? authError.message : 'Operations sign-in failed.')
     } finally {

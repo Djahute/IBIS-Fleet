@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, CarFront, Check, ChevronRight, CircleCheck, Clock3, LockKeyhole, MapPin, Phone, RefreshCw, ShieldCheck, Star, UserRound, MessageCircle } from 'lucide-react'
+import { Camera, CarFront, Check, ChevronRight, CircleCheck, Clock3, Eye, EyeOff, IdCard, LockKeyhole, MapPin, Phone, RefreshCw, ShieldCheck, Star, UserRound, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
 import { ANY_AVAILABLE_VEHICLE, DRIVER_AVATAR_BUCKET, GHANA_CARD_BUCKET, GREATER_ACCRA_RADAR_SECTORS, IBIS_WHATSAPP_NUMBER, REMITTANCE_NETWORKS, TRAFFITECH_CAMERA_FALLBACKS, buttonClass, inputClass, money, secondaryButtonClass } from '../lib/catalog.js'
 import { AppShellContext } from '../components/Navbar.jsx'
@@ -18,6 +18,16 @@ export function DriverPortalPage() {
   const identifierInputRef = useRef(null)
   const identifierTouchedRef = useRef(false)
   const [pin, setPin] = useState('')
+  const [showPin, setShowPin] = useState(false)
+  const [resetPinOpen, setResetPinOpen] = useState(false)
+  const [resetIdentifier, setResetIdentifier] = useState('')
+  const [resetIdentity, setResetIdentity] = useState('')
+  const [resetPin, setResetPin] = useState('')
+  const [resetPinConfirmation, setResetPinConfirmation] = useState('')
+  const [showResetPin, setShowResetPin] = useState(false)
+  const [resetPinBusy, setResetPinBusy] = useState(false)
+  const [resetPinError, setResetPinError] = useState('')
+  const [resetPinNotice, setResetPinNotice] = useState('')
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,6 +63,21 @@ export function DriverPortalPage() {
   const [remittanceError, setRemittanceError] = useState('')
   const [remittanceNotice, setRemittanceNotice] = useState('')
   const audioContextRef = useRef(null)
+  const driverAuthTypeRef = useRef('pin')
+
+  function persistDriverSession(nextProfile, nextPin = pin, nextIdentifier = identifier, authType = driverAuthTypeRef.current) {
+    if (!nextProfile?.id) return
+    try {
+      window.localStorage.setItem('ibis_driver_session', JSON.stringify({
+        profile: nextProfile,
+        pin: nextPin,
+        identifier: nextIdentifier,
+        authType
+      }))
+    } catch (storageError) {
+      setError(`Your Driver Portal session could not be saved on this device: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+    }
+  }
 
   useEffect(() => {
     const queryIdentifier = new URLSearchParams(window.location.search).get('identifier')?.trim()
@@ -128,9 +153,53 @@ export function DriverPortalPage() {
   useEffect(() => {
     if (!supabase) return undefined
     let active = true
+    let savedDriverSession = null
+    try {
+      const savedValue = JSON.parse(window.localStorage.getItem('ibis_driver_session') || 'null')
+      if (savedValue?.profile?.id) {
+        savedDriverSession = savedValue
+        driverAuthTypeRef.current = savedValue.authType === 'google' ? 'google' : 'pin'
+        const savedProfile = applySavedAvatarPreference(savedValue.profile)
+        setProfile(savedProfile)
+        setPortalDriver(savedProfile)
+        setPhone(savedProfile.phone || '')
+        setIdentifier(savedValue.identifier || savedProfile.email || savedProfile.phone || '')
+        setPin(typeof savedValue.pin === 'string' ? savedValue.pin : '')
+      }
+    } catch (storageError) {
+      setError(`Your saved Driver Portal session could not be loaded: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+    }
     async function syncAuthenticatedProfile(session) {
       if (!active) return
       if (!session?.user) {
+        if (savedDriverSession?.authType === 'pin' && savedDriverSession.identifier && /^\d{4}$/.test(savedDriverSession.pin || '')) {
+          try {
+            const { data, error: profileError } = await supabase.rpc('get_driver_portal_profile', {
+              p_identifier: savedDriverSession.identifier,
+              p_pin: savedDriverSession.pin
+            })
+            if (profileError) throw profileError
+            const profileData = Array.isArray(data) ? data[0] : data
+            if (!profileData) throw new Error('The saved Driver Portal credentials could not be verified. Sign in again.')
+            const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
+              p_identifier: savedDriverSession.identifier,
+              p_pin: savedDriverSession.pin
+            })
+            if (avatarError) throw avatarError
+            if (!active) return
+            const nextProfile = applySavedAvatarPreference({ ...profileData, ...avatarPreferences })
+            savedDriverSession = { ...savedDriverSession, profile: nextProfile }
+            setProfile(nextProfile)
+            setPortalDriver(nextProfile)
+            setPhone(nextProfile.phone || '')
+            setIdentifier(savedDriverSession.identifier)
+            setPin(savedDriverSession.pin)
+            setError('')
+          } catch (profileError) {
+            if (active) setError(profileError instanceof Error ? `Your saved Driver Portal session could not be refreshed: ${profileError.message}` : 'Your saved Driver Portal session could not be refreshed.')
+          }
+          return
+        }
         setProfile(null)
         setPortalDriver(null)
         setPhone('')
@@ -159,10 +228,21 @@ export function DriverPortalPage() {
         if (!active) return
         setError('')
         const nextProfile = applySavedAvatarPreference({ ...data, ...avatarPreferences })
+        const savedPin = savedDriverSession?.profile?.id === nextProfile.id && typeof savedDriverSession.pin === 'string'
+          ? savedDriverSession.pin
+          : ''
+        driverAuthTypeRef.current = 'google'
+        savedDriverSession = {
+          profile: nextProfile,
+          pin: savedPin,
+          identifier: nextProfile.email || nextProfile.phone || '',
+          authType: 'google'
+        }
         setProfile(nextProfile)
         setPortalDriver(nextProfile)
         setPhone(data.phone || '')
-        setIdentifier(data.email || data.phone || '')
+        setIdentifier(savedDriverSession.identifier)
+        setPin(savedPin)
         setAvatarFailed(false)
       } catch (authProfileError) {
         const message = authProfileError instanceof Error
@@ -191,7 +271,17 @@ export function DriverPortalPage() {
   }, [setPortalDriver])
 
   useEffect(() => {
+    if (profile?.id) persistDriverSession(profile)
+  }, [profile, pin, identifier])
+
+  useEffect(() => {
     const handleGlobalSignOut = () => {
+      try {
+        window.localStorage.removeItem('ibis_driver_session')
+      } catch (storageError) {
+        setError(`Your Driver Portal session could not be cleared: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
+      driverAuthTypeRef.current = 'pin'
       setProfile(null)
       setPortalDriver(null)
       setPin('')
@@ -477,6 +567,7 @@ export function DriverPortalPage() {
       setBusy(false)
       return
     }
+    driverAuthTypeRef.current = 'pin'
     setPhone(profileData.phone || '')
     setIdentifier(trimmedIdentifier)
     setAvatarFailed(false)
@@ -500,6 +591,56 @@ export function DriverPortalPage() {
     setProfile(nextProfile)
     setPortalDriver(nextProfile)
     setBusy(false)
+  }
+
+  async function resetDriverPin(event) {
+    event.preventDefault()
+    setResetPinError('')
+    setResetPinNotice('')
+    const trimmedIdentifier = resetIdentifier.trim()
+    const isEmail = trimmedIdentifier.includes('@')
+    if (!trimmedIdentifier || (!isEmail && !isValidGhanaPhoneNumber(trimmedIdentifier))) {
+      setResetPinError('Enter the registered email address or a valid Ghana phone number.')
+      return
+    }
+    if (!resetIdentity.trim()) {
+      setResetPinError('Enter your registered Ghana Card Number or full name.')
+      return
+    }
+    if (!/^\d{4}$/.test(resetPin)) {
+      setResetPinError('Choose a new PIN with exactly four digits.')
+      return
+    }
+    if (resetPin !== resetPinConfirmation) {
+      setResetPinError('The new PIN entries do not match.')
+      return
+    }
+    if (!supabase) {
+      setResetPinError(supabaseSetupMessage)
+      return
+    }
+    setResetPinBusy(true)
+    try {
+      const { data, error: resetError } = await supabase.rpc('reset_driver_portal_pin', {
+        p_identifier: trimmedIdentifier,
+        p_identity: resetIdentity.trim(),
+        p_new_pin: resetPin
+      })
+      if (resetError) throw resetError
+      if (!data) throw new Error('Those details could not be verified. Check them and try again, or contact the Weija Desk.')
+      setResetPinNotice('Your PIN has been reset. Sign in with your new 4-digit PIN.')
+      setResetPinOpen(false)
+      setResetIdentifier('')
+      setResetIdentity('')
+      setResetPin('')
+      setResetPinConfirmation('')
+      setIdentifier(trimmedIdentifier)
+      setPin('')
+    } catch (resetError) {
+      setResetPinError(resetError instanceof Error ? resetError.message : 'Your PIN could not be reset. Please try again or contact the Weija Desk.')
+    } finally {
+      setResetPinBusy(false)
+    }
   }
 
   function selectRemittanceReceipt(event) {
@@ -741,11 +882,32 @@ export function DriverPortalPage() {
                 <span className="h-px flex-1 bg-slate-700" />
               </div>
               <Field label="Email Address or Phone Number" icon={Phone}><input ref={identifierInputRef} className={inputClass} type="text" autoComplete="username" value={identifier} onChange={(event) => { identifierTouchedRef.current = true; setIdentifier(event.target.value) }} placeholder="name@gmail.com or 059 286 7978" required /></Field>
-              <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /><a className="mt-2 inline-flex text-xs font-semibold text-amber-300 hover:underline" href="https://wa.me/233592867978?text=Hello%20Weija%20Operations%20Desk%2C%20I%20need%20help%20resetting%20my%20Driver%20Portal%20PIN." target="_blank" rel="noreferrer">Forgot PIN? Contact Weija Desk</a></Field>
-              <p className="text-xs leading-relaxed text-slate-400">Use the private 4-digit PIN you created during your application. For an account created before PIN setup was required, contact Operations to reset it.</p>
+              <Field label="4-Digit PIN" icon={LockKeyhole}>
+                <div className="relative">
+                  <input className={`${inputClass} pr-12`} type={showPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                  <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-amber-300" onClick={() => setShowPin((visible) => !visible)} aria-label={showPin ? 'Hide PIN' : 'Show PIN'} aria-pressed={showPin}>{showPin ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+                </div>
+                <button type="button" className="mt-2 inline-flex text-xs font-semibold text-amber-300 hover:underline" onClick={() => { setResetPinOpen((open) => !open); setResetPinError(''); setResetPinNotice('') }}>Forgot / Reset PIN?</button>
+                <a className="ml-3 mt-2 inline-flex text-xs font-semibold text-amber-300 hover:underline" href="https://wa.me/233592867978?text=Hello%20Weija%20Operations%20Desk%2C%20I%20need%20help%20resetting%20my%20Driver%20Portal%20PIN." target="_blank" rel="noreferrer">WhatsApp Weija Desk</a>
+              </Field>
+              <p className="text-xs leading-relaxed text-slate-400">Use the private 4-digit PIN you created during your application. If you cannot reset it here, contact Operations for help.</p>
               {error && <Notice error>{error}</Notice>}
               <button className={`${buttonClass} w-full`} type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open My Driver Portal'}<ChevronRight size={18} /></button>
             </form>
+            {resetPinNotice && <p className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200" role="status">{resetPinNotice}</p>}
+            {resetPinOpen && <form className="mt-5 space-y-4 rounded-xl border border-amber-400/30 bg-slate-950/70 p-4" onSubmit={resetDriverPin}>
+              <h2 className="text-sm font-bold text-white">Reset 4-Digit PIN</h2>
+              <Field label="Registered Email or Phone Number" icon={Phone}><input className={inputClass} type="text" autoComplete="username" value={resetIdentifier} onChange={(event) => setResetIdentifier(event.target.value)} placeholder="name@gmail.com or 059 286 7978" required /></Field>
+              <Field label="Ghana Card Number or Registered Full Name" icon={IdCard}><input className={inputClass} type="text" autoComplete="name" value={resetIdentity} onChange={(event) => setResetIdentity(event.target.value)} placeholder="GHA-000000000-0 or your full name" required /></Field>
+              <Field label="New 4-Digit PIN" icon={LockKeyhole}><div className="relative">
+                <input className={`${inputClass} pr-12`} type={showResetPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" value={resetPin} onChange={(event) => setResetPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required />
+                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-amber-300" onClick={() => setShowResetPin((visible) => !visible)} aria-label={showResetPin ? 'Hide PIN' : 'Show PIN'} aria-pressed={showResetPin}>{showResetPin ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+              </div></Field>
+              <Field label="Confirm New PIN" icon={LockKeyhole}><input className={inputClass} type={showResetPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password" value={resetPinConfirmation} onChange={(event) => setResetPinConfirmation(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></Field>
+              {resetPinError && <Notice error>{resetPinError}</Notice>}
+              <button className={`${buttonClass} w-full`} type="submit" disabled={resetPinBusy}>{resetPinBusy ? 'Verifying…' : 'Verify Details & Reset PIN'}<ChevronRight size={18} /></button>
+              <p className="text-xs leading-relaxed text-slate-400">For assistance, <a className="font-semibold text-amber-300 underline" href="https://wa.me/233592867978?text=Hello%20Weija%20Operations%20Desk%2C%20I%20need%20help%20resetting%20my%20Driver%20Portal%20PIN." target="_blank" rel="noreferrer">WhatsApp Weija Desk at +233 59 286 7978</a>.</p>
+            </form>}
             <p className="mt-5 text-center text-sm text-slate-400">New to Ibis Mobility & Fleet Services? <Link className="font-semibold text-amber-300 hover:underline" to="/apply">Apply here</Link></p>
           </div>
         </section>
@@ -903,7 +1065,10 @@ export function DriverPortalPage() {
       {!pin && (
         <section className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-white">
           <label className="block text-sm font-semibold" htmlFor="oauth-driver-pin">Enter your 4-digit Driver PIN to use secure portal actions</label>
-          <input id="oauth-driver-pin" className={`${inputClass} mt-2 max-w-xs`} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} />
+          <div className="relative mt-2 max-w-xs">
+            <input id="oauth-driver-pin" className={`${inputClass} pr-12`} type={showPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} />
+            <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-amber-300" onClick={() => setShowPin((visible) => !visible)} aria-label={showPin ? 'Hide PIN' : 'Show PIN'} aria-pressed={showPin}>{showPin ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-400">Your Google account identifies your profile; this PIN remains required for secure driver actions.</p>
         </section>
       )}

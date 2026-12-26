@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight, Clock3, ExternalLink, IdCard, LockKeyhole, Mail, MapPin, ShieldCheck, Star, Sun, UserRound, MessageCircle } from 'lucide-react'
+import { BadgeCheck, Calendar, CalendarDays, Camera, CarFront, Check, ChevronRight, Clock3, ExternalLink, Eye, EyeOff, IdCard, LockKeyhole, Mail, MapPin, ShieldCheck, Star, Sun, UserRound, MessageCircle } from 'lucide-react'
 import { supabase, supabaseSetupMessage } from '../lib/supabase.js'
 import { ANY_AVAILABLE_VEHICLE, APPLY_SUPPORT_WHATSAPP_URL, DRIVER_AVATAR_BUCKET, FLEET_CATEGORIES, FLEET_CONDITIONS, GHANA_CARD_BUCKET, GREATER_ACCRA_ZONES, IBIS_WHATSAPP_NUMBER, STANDARD_FLEET_CATALOG, VEHICLE_INVENTORY_FALLBACK_MESSAGE, buttonClass, ghanaCardPattern, inputClass, licenseClasses, money, paymentChoices, secondaryButtonClass } from '../lib/catalog.js'
 import { AppShellContext } from '../components/Navbar.jsx'
@@ -144,6 +144,7 @@ export function ApplyPage() {
     guarantor_2_ghana_card: '', guarantor_2_residential_area: '',
     ...(initialDraft.form && typeof initialDraft.form === 'object' ? initialDraft.form : {})
   })
+  const [showPortalPin, setShowPortalPin] = useState(false)
   const [vehicles, setVehicles] = useState([])
   const [selectedVehicleId, setSelectedVehicleId] = useState(requestedTrack || initialOAuthContext ? '' : (initialDraft.selectedVehicleId || ''))
   const [vehiclesLoading, setVehiclesLoading] = useState(true)
@@ -918,7 +919,10 @@ export function ApplyPage() {
                   </Field>
                   <GhanaPhoneField label="Phone / WhatsApp Number" value={form.phone_number} onChange={(phone) => setForm((current) => ({ ...current, phone_number: phone }))} required />
                   <Field label="Create 4-Digit Portal PIN" icon={LockKeyhole}>
-                    <input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Choose a private PIN" autoComplete="off" required />
+                    <div className="relative">
+                      <input className={`${inputClass} pr-12`} type={showPortalPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.portal_pin} onChange={(event) => setForm((current) => ({ ...current, portal_pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder="Choose a private PIN" autoComplete="off" required />
+                      <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-amber-600" onClick={() => setShowPortalPin((visible) => !visible)} aria-label={showPortalPin ? 'Hide PIN' : 'Show PIN'} aria-pressed={showPortalPin}>{showPortalPin ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+                    </div>
                     <p className="mt-2 text-xs font-normal leading-relaxed text-slate-500">Choose a PIN you do not use elsewhere. Do not use the last digits of your Ghana Card.</p>
                   </Field>
                   <Field label="Greater Accra Residential Zone" icon={MapPin}><select className={inputClass} value={form.area_of_residence} onChange={update('area_of_residence')} required><option value="">Select Greater Accra zone</option>{Object.entries(GREATER_ACCRA_ZONES).map(([group, zones]) => <optgroup key={group} label={group}>{zones.map((zone) => <option key={zone}>{zone}</option>)}</optgroup>)}</select></Field>
