@@ -91,6 +91,11 @@ const adminTabLabels = ['Pipeline', 'Inventory', 'Owner Submissions', 'Showcase 
 const GHANA_CARD_BUCKET = 'ghana-card-photos'
 const VEHICLE_PHOTO_BUCKET = 'vehicle-photos'
 const DRIVER_AVATAR_BUCKET = 'driver-avatars'
+const REMITTANCE_RECORD_TYPE = 'ibis-driver-weekly-remittance'
+const REMITTANCE_STATUSES = ['Pending Verification', 'Verified Paid', 'Flagged']
+const REMITTANCE_NETWORKS = ['MTN MoMo', 'Telecel Cash', 'AT Money', 'Bank Transfer']
+const REMITTANCE_HISTORY_KEY_PREFIX = 'ibis_weekly_remittance_history_'
+const GUARANTOR_VERIFICATION_MARKER = '\n[IBIS_GUARANTOR_VERIFICATIONS]\n'
 const ANY_AVAILABLE_VEHICLE = 'Any Available Compact Vehicle'
 const DRIVER_PORTAL_PATH = '/driver-portal'
 const AppShellContext = createContext({
@@ -315,6 +320,102 @@ function isValidGhanaPhoneNumber(phone) {
   return /^0\d{9}$/.test(local)
     && allowedPrefixes.has(local.slice(0, 3))
     && !/^(\d)\1{6}$/.test(local.slice(3))
+}
+
+function parseDriverAdminNotes(value) {
+  const rawNotes = String(value || '')
+  const markerIndex = rawNotes.lastIndexOf(GUARANTOR_VERIFICATION_MARKER)
+  if (markerIndex === -1) return { notes: rawNotes, verifications: {} }
+
+  try {
+    const savedVerifications = JSON.parse(rawNotes.slice(markerIndex + GUARANTOR_VERIFICATION_MARKER.length))
+    const verifications = {}
+    ;[1, 2].forEach((number) => {
+      const verification = savedVerifications?.[number]
+      if (verification?.verified === true && Number.isFinite(Date.parse(verification.verifiedAt))) {
+        verifications[number] = { verified: true, verifiedAt: verification.verifiedAt }
+      }
+    })
+    return {
+      notes: rawNotes.slice(0, markerIndex).replace(/\s+$/, ''),
+      verifications
+    }
+  } catch {
+    return { notes: rawNotes, verifications: {} }
+  }
+}
+
+function serializeDriverAdminNotes(notes, verifications) {
+  const noteText = String(notes || '').replace(/\s+$/, '')
+  const persistedVerifications = {}
+  ;[1, 2].forEach((number) => {
+    const verification = verifications?.[number]
+    if (verification?.verified === true && Number.isFinite(Date.parse(verification.verifiedAt))) {
+      persistedVerifications[number] = { verified: true, verifiedAt: verification.verifiedAt }
+    }
+  })
+  if (!Object.keys(persistedVerifications).length) return noteText
+  return `${noteText}${GUARANTOR_VERIFICATION_MARKER}${JSON.stringify(persistedVerifications)}`
+}
+
+function driverRemittanceHistoryKey(driverId) {
+  return `${REMITTANCE_HISTORY_KEY_PREFIX}${driverId}`
+}
+
+function readDriverRemittanceHistory(driverId) {
+  const savedHistory = window.localStorage.getItem(driverRemittanceHistoryKey(driverId))
+  if (!savedHistory) return []
+  const history = JSON.parse(savedHistory)
+  if (!Array.isArray(history)) throw new Error('Saved remittance history is not a valid list.')
+  return history.filter((record) => record && String(record.driverId) === String(driverId))
+}
+
+function writeDriverRemittanceHistory(driverId, history) {
+  window.localStorage.setItem(driverRemittanceHistoryKey(driverId), JSON.stringify(history))
+}
+
+function remittanceProofMetadata(proof, status, version, statusUpdatedAt = '') {
+  return {
+    recordType: REMITTANCE_RECORD_TYPE,
+    paymentId: String(proof.paymentId),
+    driverId: String(proof.driverId),
+    driverName: String(proof.driverName || ''),
+    driverPhone: String(proof.driverPhone || ''),
+    paymentNetwork: String(proof.paymentNetwork || ''),
+    transactionReference: String(proof.transactionReference || ''),
+    amountPaid: String(proof.amountPaid),
+    status,
+    submittedAt: String(proof.submittedAt),
+    version: String(version),
+    statusUpdatedAt
+  }
+}
+
+function remittanceProofFromStorageObject(file) {
+  const metadata = file?.metadata
+  if (metadata?.recordType !== REMITTANCE_RECORD_TYPE || !metadata.paymentId || !file.name) return null
+  const amountPaid = Number(metadata.amountPaid)
+  if (!Number.isFinite(amountPaid) || amountPaid <= 0) return null
+  return {
+    paymentId: String(metadata.paymentId),
+    driverId: String(metadata.driverId || ''),
+    driverName: String(metadata.driverName || 'Driver'),
+    driverPhone: String(metadata.driverPhone || ''),
+    paymentNetwork: String(metadata.paymentNetwork || 'Unknown'),
+    transactionReference: String(metadata.transactionReference || ''),
+    amountPaid,
+    status: REMITTANCE_STATUSES.includes(metadata.status) ? metadata.status : 'Pending Verification',
+    submittedAt: String(metadata.submittedAt || file.created_at || ''),
+    version: Math.max(1, Number(metadata.version) || 1),
+    statusUpdatedAt: String(metadata.statusUpdatedAt || ''),
+    receiptPath: file.name,
+    receiptUrl: ''
+  }
+}
+
+function formatDayMonth(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
 }
 
 function isValidE164PhoneNumber(phone) {
@@ -2634,8 +2735,19 @@ function DriverPortalPage() {
   const [sosBusy, setSosBusy] = useState(false)
   const [sosError, setSosError] = useState('')
   const [sosResult, setSosResult] = useState(null)
+  const [remittanceHistory, setRemittanceHistory] = useState([])
+  const [remittanceHistoryDriverId, setRemittanceHistoryDriverId] = useState('')
+  const [paymentNetwork, setPaymentNetwork] = useState(REMITTANCE_NETWORKS[0])
+  const [transactionReference, setTransactionReference] = useState('')
+  const [amountPaid, setAmountPaid] = useState('')
+  const [remittanceReceiptFile, setRemittanceReceiptFile] = useState(null)
+  const [remittanceReceiptPreviewUrl, setRemittanceReceiptPreviewUrl] = useState('')
+  const [remittanceSubmitting, setRemittanceSubmitting] = useState(false)
+  const [remittanceError, setRemittanceError] = useState('')
+  const [remittanceNotice, setRemittanceNotice] = useState('')
   const audioContextRef = useRef(null)
   const alertedCameraIds = useRef(new Set())
+  const remittanceReceiptInputRef = useRef(null)
 
   function avatarStorageKey(driverId) {
     return `ibis_avatar_${driverId}`
@@ -2662,6 +2774,30 @@ function DriverPortalPage() {
       return nextProfile
     }
   }
+
+  useEffect(() => {
+    if (!profile?.id) {
+      setRemittanceHistory([])
+      setRemittanceHistoryDriverId('')
+      return undefined
+    }
+    const driverId = String(profile.id)
+    setRemittanceHistoryDriverId('')
+    try {
+      setRemittanceHistory(readDriverRemittanceHistory(profile.id))
+      setRemittanceHistoryDriverId(driverId)
+      setRemittanceError('')
+    } catch (historyError) {
+      setRemittanceHistory([])
+      setRemittanceHistoryDriverId(driverId)
+      setRemittanceError(`Saved remittance history could not be loaded: ${historyError instanceof Error ? historyError.message : 'browser storage is unavailable.'}`)
+    }
+  }, [profile?.id])
+
+  useEffect(() => {
+    if (!remittanceReceiptPreviewUrl) return undefined
+    return () => URL.revokeObjectURL(remittanceReceiptPreviewUrl)
+  }, [remittanceReceiptPreviewUrl])
 
   useEffect(() => {
     const resetGoogleAuthBusy = () => setGoogleAuthBusy(false)
@@ -3011,6 +3147,107 @@ function DriverPortalPage() {
     }
   }
 
+  function selectRemittanceReceipt(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setRemittanceReceiptFile(null)
+      setRemittanceReceiptPreviewUrl('')
+      event.currentTarget.value = ''
+      setRemittanceError('Choose an image screenshot for the remittance receipt.')
+      return
+    }
+    try {
+      setRemittanceReceiptPreviewUrl(URL.createObjectURL(file))
+      setRemittanceReceiptFile(file)
+      setRemittanceError('')
+      setRemittanceNotice('')
+    } catch (previewError) {
+      setRemittanceReceiptFile(null)
+      setRemittanceReceiptPreviewUrl('')
+      event.currentTarget.value = ''
+      setRemittanceError(previewError instanceof Error ? `The receipt preview could not be created: ${previewError.message}` : 'The receipt preview could not be created.')
+    }
+  }
+
+  async function submitRemittanceProof(event) {
+    event.preventDefault()
+    setRemittanceError('')
+    setRemittanceNotice('')
+    if (!supabase) { setRemittanceError(supabaseSetupMessage); return }
+    if (!profile?.id || profile.vetting_status !== 'Placed') {
+      setRemittanceError('Weekly remittance proof is available after a vehicle is assigned.')
+      return
+    }
+    if (!transactionReference.trim()) {
+      setRemittanceError('Enter the transaction ID or reference.')
+      return
+    }
+    const parsedAmount = Number(amountPaid)
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setRemittanceError('Enter an amount paid greater than GHS 0.')
+      return
+    }
+    if (!remittanceReceiptFile) {
+      setRemittanceError('Upload a receipt screenshot before submitting.')
+      return
+    }
+
+    setRemittanceSubmitting(true)
+    try {
+      const compressedReceipt = await compressImage(remittanceReceiptFile, 1200)
+      if (compressedReceipt.size > 5 * 1024 * 1024) {
+        throw new Error('The compressed receipt exceeds the 5 MB upload limit. Choose a smaller screenshot.')
+      }
+      const paymentId = crypto.randomUUID()
+      const submittedAt = new Date().toISOString()
+      const proof = {
+        paymentId,
+        driverId: String(profile.id),
+        driverName: String(profile.full_name || 'Driver'),
+        driverPhone: String(profile.phone || phone || ''),
+        paymentNetwork,
+        transactionReference: transactionReference.trim(),
+        amountPaid: Number(parsedAmount.toFixed(2)),
+        status: 'Pending Verification',
+        submittedAt,
+        receiptPath: `${paymentId}.jpg`,
+        version: 1
+      }
+      const { error: uploadError } = await supabase.storage
+        .from(GHANA_CARD_BUCKET)
+        .upload(proof.receiptPath, compressedReceipt, {
+          contentType: 'image/jpeg',
+          cacheControl: '3600',
+          upsert: false,
+          metadata: remittanceProofMetadata(proof, proof.status, proof.version)
+        })
+      if (uploadError) throw uploadError
+
+      setRemittanceHistory((current) => [proof, ...current.filter((record) => record.paymentId !== paymentId)])
+      setRemittanceHistoryDriverId(String(profile.id))
+      let localHistoryWarning = ''
+      try {
+        const savedHistory = readDriverRemittanceHistory(profile.id)
+        writeDriverRemittanceHistory(profile.id, [proof, ...savedHistory.filter((record) => record.paymentId !== paymentId)])
+      } catch (storageError) {
+        localHistoryWarning = `The proof was uploaded, but this device could not save its local history: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`
+      }
+      setRemittanceNotice('Receipt submitted. Status: Pending Verification.')
+      if (localHistoryWarning) setRemittanceError(localHistoryWarning)
+      showFloatingToast('Weekly remittance proof submitted')
+      setTransactionReference('')
+      setAmountPaid('')
+      setRemittanceReceiptFile(null)
+      setRemittanceReceiptPreviewUrl('')
+      if (remittanceReceiptInputRef.current) remittanceReceiptInputRef.current.value = ''
+    } catch (uploadError) {
+      setRemittanceError(uploadError instanceof Error ? uploadError.message : 'The remittance proof could not be submitted.')
+    } finally {
+      setRemittanceSubmitting(false)
+    }
+  }
+
   async function uploadProfilePhoto(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -3126,6 +3363,8 @@ function DriverPortalPage() {
       setSavingAvatar(false)
     }
   }
+
+  const visibleRemittanceHistory = profile?.id && remittanceHistoryDriverId === String(profile.id) ? remittanceHistory : []
 
   if (!profile) {
     return <Shell title="Driver Portal">
@@ -3468,6 +3707,71 @@ function DriverPortalPage() {
         </div>}
       </section>
 
+      <section aria-labelledby="remittance-proof-title" className="order-5 min-w-0 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-950 via-[#0F172A] to-slate-900 p-5 text-white shadow-xl shadow-slate-950/20 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Weekly Payment</p>
+            <h2 id="remittance-proof-title" className="mt-1 text-lg font-bold">Submit Weekly Remittance Proof</h2>
+            <p className="mt-1 text-sm text-slate-300">Upload your receipt screenshot for Operations to verify.</p>
+          </div>
+          {profile.vetting_status === 'Placed' && <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200">Active Driver</span>}
+        </div>
+        {profile.vetting_status !== 'Placed'
+          ? <p className="mt-4 rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm text-slate-300">Weekly remittance proof is available after a vehicle is assigned.</p>
+          : <form className="mt-4 space-y-4" onSubmit={submitRemittanceProof}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-200">
+                <span>Payment Network</span>
+                <select className={inputClass} value={paymentNetwork} onChange={(event) => setPaymentNetwork(event.target.value)}>
+                  {REMITTANCE_NETWORKS.map((network) => <option key={network} value={network}>{network}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-200">
+                <span>Amount Paid (GHS)</span>
+                <input className={inputClass} type="number" min="0.01" step="0.01" inputMode="decimal" value={amountPaid} onChange={(event) => setAmountPaid(event.target.value)} placeholder="0.00" required />
+              </label>
+            </div>
+            <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-200">
+              <span>Transaction ID / Reference</span>
+              <input className={inputClass} type="text" maxLength={120} value={transactionReference} onChange={(event) => setTransactionReference(event.target.value)} placeholder="Enter the payment reference" required />
+            </label>
+            <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-200">
+              <span>Receipt Screenshot</span>
+              <input
+                ref={remittanceReceiptInputRef}
+                className="block w-full min-w-0 rounded-lg border border-slate-600 bg-[#080E1E] px-3 py-2 text-sm text-slate-200 file:mr-3 file:rounded-md file:border-0 file:bg-amber-400 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-950"
+                type="file"
+                accept="image/*"
+                onChange={selectRemittanceReceipt}
+                required
+              />
+            </label>
+            {remittanceReceiptPreviewUrl && <div className="overflow-hidden rounded-xl border border-slate-700 bg-black/20 p-2">
+              <img className="mx-auto max-h-72 max-w-full rounded-lg object-contain" src={remittanceReceiptPreviewUrl} alt="Receipt screenshot preview" />
+            </div>}
+            {remittanceError && <p role="alert" className="break-words rounded-lg border border-rose-400/30 bg-rose-950/40 p-3 text-sm text-rose-200">{remittanceError}</p>}
+            {remittanceNotice && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-950/30 p-3 text-sm text-emerald-200">{remittanceNotice}</p>}
+            <button className={`${buttonClass} w-full sm:w-auto`} type="submit" disabled={remittanceSubmitting}>
+              {remittanceSubmitting ? 'Uploading Receipt…' : 'Submit Remittance Proof'}
+            </button>
+          </form>}
+        <div className="mt-5 border-t border-slate-700 pt-4">
+          <h3 className="text-sm font-bold text-slate-100">Remittance History</h3>
+          {visibleRemittanceHistory.length === 0
+            ? <p className="mt-2 text-sm text-slate-400">No weekly remittance proofs submitted on this device.</p>
+            : <div className="mt-3 space-y-2">
+              {visibleRemittanceHistory.map((proof) => <article key={proof.paymentId} className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-700 bg-[#080E1E] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-white">{proof.paymentNetwork} · GHS {money(proof.amountPaid)}</p>
+                  <p className="mt-1 break-all text-xs text-slate-400">{proof.transactionReference}</p>
+                  <p className="mt-1 text-xs text-slate-500">{new Date(proof.submittedAt).toLocaleString('en-GH')}</p>
+                </div>
+                <span className={`w-fit shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${proof.status === 'Verified Paid' ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : proof.status === 'Flagged' ? 'border-rose-400/40 bg-rose-500/10 text-rose-200' : 'border-amber-400/40 bg-amber-500/10 text-amber-200'}`}>{proof.status}</span>
+              </article>)}
+            </div>}
+        </div>
+      </section>
+
       </div>
     </main>
   </Shell>
@@ -3687,6 +3991,12 @@ function AdminPage() {
   const [sosAlerts, setSosAlerts] = useState([])
   const [sosFeedError, setSosFeedError] = useState('')
   const [resolvingSosId, setResolvingSosId] = useState('')
+  const [remittanceProofs, setRemittanceProofs] = useState([])
+  const [remittanceProofLoading, setRemittanceProofLoading] = useState(false)
+  const [remittanceProofError, setRemittanceProofError] = useState('')
+  const [remittanceActionId, setRemittanceActionId] = useState('')
+  const [remittanceReceiptLoadingId, setRemittanceReceiptLoadingId] = useState('')
+  const [remittanceRefreshKey, setRemittanceRefreshKey] = useState(0)
   const weeklyRatesByVehicle = new Map(vehicles.map((vehicle) => [String(vehicle.id), Number(vehicle.driver_all_in_weekly) || 0]))
   const metrics = {
     totalDrivers: drivers.length,
@@ -3813,6 +4123,111 @@ function AdminPage() {
     }
   }, [session, isOperationsAdmin])
 
+  useEffect(() => {
+    if (!session || !isOperationsAdmin || !supabase) {
+      setRemittanceProofs([])
+      return undefined
+    }
+    let active = true
+    async function loadRemittanceProofs() {
+      setRemittanceProofLoading(true)
+      setRemittanceProofError('')
+      try {
+        const { data, error: listError } = await supabase.storage
+          .from(GHANA_CARD_BUCKET)
+          .list('', { limit: 1000, sortBy: { column: 'created_at', order: 'desc' } })
+        if (listError) throw listError
+        const latestProofs = new Map()
+        ;(data || []).forEach((file) => {
+          const proof = remittanceProofFromStorageObject(file)
+          if (!proof) return
+          const previous = latestProofs.get(proof.paymentId)
+          if (!previous || proof.version > previous.version) latestProofs.set(proof.paymentId, proof)
+        })
+        if (active) {
+          setRemittanceProofs([...latestProofs.values()]
+            .sort((first, second) => (Date.parse(second.submittedAt) || 0) - (Date.parse(first.submittedAt) || 0)
+              || second.version - first.version)
+            .slice(0, 100))
+        }
+      } catch (loadError) {
+        if (active) setRemittanceProofError(loadError instanceof Error ? `Remittance proofs could not be loaded: ${loadError.message}` : 'Remittance proofs could not be loaded.')
+      } finally {
+        if (active) setRemittanceProofLoading(false)
+      }
+    }
+    loadRemittanceProofs()
+    return () => { active = false }
+  }, [session, isOperationsAdmin, remittanceRefreshKey])
+
+  async function openRemittanceReceipt(proof) {
+    if (!supabase) return
+    setRemittanceReceiptLoadingId(proof.paymentId)
+    setRemittanceProofError('')
+    try {
+      const { data, error: signedUrlError } = await supabase.storage
+        .from(GHANA_CARD_BUCKET)
+        .createSignedUrl(proof.receiptPath, 300)
+      if (signedUrlError) throw signedUrlError
+      setRemittanceProofs((current) => current.map((item) => (
+        item.paymentId === proof.paymentId ? { ...item, receiptUrl: data.signedUrl } : item
+      )))
+    } catch (receiptError) {
+      setRemittanceProofError(receiptError instanceof Error ? `The receipt could not be opened: ${receiptError.message}` : 'The receipt could not be opened.')
+    } finally {
+      setRemittanceReceiptLoadingId('')
+    }
+  }
+
+  async function updateRemittanceProofStatus(proof, status) {
+    if (!supabase || remittanceActionId) return
+    setRemittanceActionId(proof.paymentId)
+    setRemittanceProofError('')
+    try {
+      const bucket = supabase.storage.from(GHANA_CARD_BUCKET)
+      const { data: receiptFile, error: downloadError } = await bucket.download(proof.receiptPath)
+      if (downloadError) throw downloadError
+      const updatedAt = new Date().toISOString()
+      const updatedProof = {
+        ...proof,
+        status,
+        version: proof.version + 1,
+        statusUpdatedAt: updatedAt,
+        receiptPath: `${crypto.randomUUID()}.jpg`,
+        receiptUrl: ''
+      }
+      const { error: uploadError } = await bucket.upload(updatedProof.receiptPath, receiptFile, {
+        contentType: 'image/jpeg',
+        cacheControl: '3600',
+        upsert: false,
+        metadata: remittanceProofMetadata(updatedProof, status, updatedProof.version, updatedAt)
+      })
+      if (uploadError) throw uploadError
+
+      setRemittanceProofs((current) => current.map((item) => (
+        item.paymentId === proof.paymentId ? updatedProof : item
+      )))
+      const warnings = []
+      const { error: removeError } = await bucket.remove([proof.receiptPath])
+      if (removeError) warnings.push(`The status was saved, but the previous receipt copy could not be removed: ${removeError.message}`)
+      try {
+        const savedHistory = readDriverRemittanceHistory(proof.driverId)
+        const updatedHistory = savedHistory.some((item) => item.paymentId === proof.paymentId)
+          ? savedHistory.map((item) => item.paymentId === proof.paymentId ? updatedProof : item)
+          : [updatedProof, ...savedHistory]
+        writeDriverRemittanceHistory(proof.driverId, updatedHistory)
+      } catch (storageError) {
+        warnings.push(`The server status was saved, but local driver history could not be updated: ${storageError instanceof Error ? storageError.message : 'browser storage is unavailable.'}`)
+      }
+      setRemittanceProofError(warnings.join(' '))
+      showFloatingToast(`Payment marked ${status}`)
+    } catch (statusError) {
+      setRemittanceProofError(statusError instanceof Error ? `Payment status could not be saved: ${statusError.message}` : 'Payment status could not be saved.')
+    } finally {
+      setRemittanceActionId('')
+    }
+  }
+
   async function resolveSosAlert(alertId) {
     if (!supabase) return
     setResolvingSosId(alertId)
@@ -3918,6 +4333,65 @@ function AdminPage() {
             </article>)}
           </div>
         </section>}
+        <section aria-labelledby="remittance-admin-title" className="mb-6 rounded-2xl border border-amber-400/20 bg-[#0d111a]/90 p-4 text-slate-100 shadow-xl shadow-black/20 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="remittance-admin-title" className="text-sm font-black uppercase tracking-[0.12em] text-amber-100">Weekly Remittance Proofs</h2>
+              <p className="mt-1 text-xs text-slate-400">{remittanceProofs.length} recent proof{remittanceProofs.length === 1 ? '' : 's'} · {remittanceProofs.filter((proof) => proof.status === 'Pending Verification').length} pending verification</p>
+            </div>
+            <button type="button" className="shrink-0 rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-400/20 disabled:opacity-60" onClick={() => setRemittanceRefreshKey((current) => current + 1)} disabled={remittanceProofLoading}>
+              {remittanceProofLoading ? 'Refreshing…' : 'Refresh Proofs'}
+            </button>
+          </div>
+          {remittanceProofError && <p role="alert" className="mt-3 break-words rounded-lg border border-rose-400/30 bg-rose-950/40 p-3 text-sm text-rose-200">{remittanceProofError}</p>}
+          {remittanceProofLoading && remittanceProofs.length === 0
+            ? <p role="status" className="mt-3 text-sm text-slate-400">Loading submitted remittance proofs…</p>
+            : remittanceProofs.length === 0
+              ? <p className="mt-3 text-sm text-slate-400">No weekly remittance proofs have been submitted.</p>
+              : <div className="mt-4 grid min-w-0 gap-3 lg:grid-cols-2">
+                {remittanceProofs.map((proof) => {
+                  const submittedDate = new Date(proof.submittedAt)
+                  const statusClass = proof.status === 'Verified Paid'
+                    ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                    : proof.status === 'Flagged'
+                      ? 'border-rose-400/40 bg-rose-500/10 text-rose-200'
+                      : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
+                  return <article key={proof.paymentId} className="min-w-0 rounded-xl border border-slate-700 bg-[#080E1E] p-3 sm:p-4">
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="break-words font-bold text-white">{proof.driverName}</h3>
+                        <p className="mt-1 break-words text-xs text-slate-400">{proof.driverPhone || 'Driver phone unavailable'} · {proof.paymentNetwork}</p>
+                      </div>
+                      <span className={`max-w-full shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass}`}>{proof.status}</span>
+                    </div>
+                    <dl className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
+                      <div className="min-w-0 rounded-lg bg-slate-900/70 p-2">
+                        <dt className="text-[11px] text-slate-400">Amount Paid</dt>
+                        <dd className="mt-1 break-words text-sm font-bold text-amber-100">GHS {money(proof.amountPaid)}</dd>
+                      </div>
+                      <div className="min-w-0 rounded-lg bg-slate-900/70 p-2">
+                        <dt className="text-[11px] text-slate-400">Transaction ID / Reference</dt>
+                        <dd className="mt-1 break-all text-sm font-semibold text-slate-100">{proof.transactionReference}</dd>
+                      </div>
+                    </dl>
+                    <p className="mt-2 text-xs text-slate-500">Submitted {Number.isNaN(submittedDate.getTime()) ? 'date unavailable' : submittedDate.toLocaleString('en-GH')}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {proof.receiptUrl
+                        ? <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700/60" href={proof.receiptUrl} target="_blank" rel="noreferrer">View Receipt</a>
+                        : <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700/60 disabled:opacity-60" onClick={() => openRemittanceReceipt(proof)} disabled={remittanceReceiptLoadingId === proof.paymentId}>
+                          {remittanceReceiptLoadingId === proof.paymentId ? 'Opening…' : 'View Receipt'}
+                        </button>}
+                      {proof.status !== 'Verified Paid' && <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-500/20 disabled:opacity-60" onClick={() => updateRemittanceProofStatus(proof, 'Verified Paid')} disabled={Boolean(remittanceActionId)}>
+                        {remittanceActionId === proof.paymentId ? 'Saving…' : 'Verify & Credit Payment'}
+                      </button>}
+                      {proof.status !== 'Flagged' && <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/20 disabled:opacity-60" onClick={() => updateRemittanceProofStatus(proof, 'Flagged')} disabled={Boolean(remittanceActionId)}>
+                        Flag
+                      </button>}
+                    </div>
+                  </article>
+                })}
+              </div>}
+        </section>
         <div className="admin-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             { label: 'ACTIVE / TOTAL DRIVERS', value: `${metrics.activeDrivers} / ${metrics.totalDrivers}`, onClick: () => quickFilterPipeline('Placed') },
@@ -4160,6 +4634,18 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
     })
   }
 
+  async function setGuarantorVerified(driver, number, verified) {
+    const savedAdminNotes = parseDriverAdminNotes(driver.admin_notes)
+    const nextVerifications = { ...savedAdminNotes.verifications }
+    if (verified) nextVerifications[number] = { verified: true, verifiedAt: new Date().toISOString() }
+    else delete nextVerifications[number]
+    const noteText = notes[driver.id] ?? savedAdminNotes.notes
+    const updated = await updateDriver(driver.id, {
+      admin_notes: serializeDriverAdminNotes(noteText, nextVerifications)
+    })
+    if (updated) setNotes((current) => ({ ...current, [driver.id]: noteText }))
+  }
+
   function exportDrivers() {
     try {
       const rows = [
@@ -4182,7 +4668,7 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
           driver.ev_charging_ready,
           driver.selected_vehicle_id,
           driver.vetting_status,
-          driver.admin_notes,
+          parseDriverAdminNotes(driver.admin_notes).notes,
           driver.guarantor_1_name,
           driver.guarantor_1_phone,
           driver.guarantor_1_ghana_card,
@@ -4214,9 +4700,13 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
   }
 
   async function declineIdMismatch(driver) {
-    const currentNotes = (notes[driver.id] ?? driver.admin_notes ?? '').trim()
+    const savedAdminNotes = parseDriverAdminNotes(driver.admin_notes)
+    const currentNotes = (notes[driver.id] ?? savedAdminNotes.notes).trim()
     const nextNotes = [currentNotes, 'Declined (ID Mismatch)'].filter(Boolean).join('\n')
-    const updated = await updateDriver(driver.id, { vetting_status: 'Rejected', admin_notes: nextNotes })
+    const updated = await updateDriver(driver.id, {
+      vetting_status: 'Rejected',
+      admin_notes: serializeDriverAdminNotes(nextNotes, savedAdminNotes.verifications)
+    })
     if (updated) setNotes((current) => ({ ...current, [driver.id]: nextNotes }))
     return updated
   }
@@ -4423,22 +4913,40 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
                   const name = driver[`guarantor_${number}_name`]
                   const guarantorPhone = driver[`guarantor_${number}_phone`]
                   const normalizedPhone = normalizeGhanaPhoneNumber(guarantorPhone)
+                  const verification = parseDriverAdminNotes(driver.admin_notes).verifications[number]
                   const relationship = driver[`guarantor_${number}_relationship`]
                   const occupation = driver[`guarantor_${number}_occupation`]
                   const ghanaCard = driver[`guarantor_${number}_ghana_card`]
                   const residentialArea = driver[`guarantor_${number}_residential_area`]
+                  const whatsappMessage = `Hello ${name || 'there'}, this is Ibis Mobility & Fleet Services, Weija-Gbawe. Please confirm that you are a guarantor for ${driver.full_name}'s driver application. Reply to let us know if you agree or if you need clarification. Thank you.`
                   return <div key={number} className="min-w-0 rounded-lg border border-slate-700 bg-[#0d111a] p-3">
                     <p className="text-xs font-bold uppercase tracking-wide text-amber-300">Guarantor {number}</p>
                     <p className="mt-2 break-words font-semibold text-white">{name || 'Not provided'}</p>
                     <p className="mt-1 text-xs text-slate-400">{relationship || 'Relationship not provided'}{occupation ? ` · ${occupation}` : ''}</p>
                     <p className="mt-2 break-words text-xs text-slate-300">Ghana Card: {ghanaCard || 'Not provided'}</p>
                     <p className="mt-1 break-words text-xs text-slate-300">Residential Area / GhanaPostGPS: {residentialArea || 'Not provided'}</p>
-                    {guarantorPhone
+                    {guarantorPhone && isValidGhanaPhoneNumber(guarantorPhone)
                       ? <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                         <a className="font-semibold text-amber-300 hover:underline" href={`tel:+${normalizedPhone}`}>{guarantorPhone}</a>
-                        <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(`Hello ${name || 'there'}, Ibis Mobility & Fleet Services is contacting you to verify your role as a guarantor for ${driver.full_name}'s driver application. Please let us know a convenient time to speak. Regards, Ibis Mobility & Fleet Services.`)}`} target="_blank" rel="noreferrer">WhatsApp verification</a>
+                        <a className="font-semibold text-emerald-300 hover:underline" href={`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(whatsappMessage)}`} target="_blank" rel="noreferrer">Verify via WhatsApp</a>
                       </div>
-                      : <p className="mt-2 text-sm text-slate-500">Phone not provided</p>}
+                      : <p className="mt-2 text-sm text-slate-500">{guarantorPhone ? 'A valid Ghana phone number is required for WhatsApp verification.' : 'Phone not provided'}</p>}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700 pt-3">
+                      <label className="flex min-w-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-200">
+                        <input
+                          className="h-4 w-4 shrink-0 accent-amber-400"
+                          type="checkbox"
+                          checked={Boolean(verification?.verified)}
+                          onChange={(event) => setGuarantorVerified(driver, number, event.target.checked)}
+                          disabled={Boolean(working)}
+                          aria-label={`Guarantor ${number} Verified`}
+                        />
+                        <span>Guarantor {number} Verified</span>
+                      </label>
+                      {verification?.verified && <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200">
+                        Verified • {formatDayMonth(verification.verifiedAt)}
+                      </span>}
+                    </div>
                   </div>
                 })}
               </div>
@@ -4481,12 +4989,17 @@ function DriverPipeline({ drivers, vehicles, filterRequest, onUpdate, onRefresh,
             <Field label="Admin Notes">
               <textarea
                 className={`${inputClass} min-h-20 resize-y`}
-                value={notes[driver.id] ?? driver.admin_notes ?? ''}
+                value={notes[driver.id] ?? parseDriverAdminNotes(driver.admin_notes).notes}
                 onChange={(event) => setNotes((current) => ({ ...current, [driver.id]: event.target.value }))}
               />
             </Field>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={adminNotesButtonClass} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, { admin_notes: notes[driver.id] ?? driver.admin_notes ?? '' })}>
+              <button type="button" className={adminNotesButtonClass} disabled={Boolean(working)} onClick={() => updateDriver(driver.id, {
+                admin_notes: serializeDriverAdminNotes(
+                  notes[driver.id] ?? parseDriverAdminNotes(driver.admin_notes).notes,
+                  parseDriverAdminNotes(driver.admin_notes).verifications
+                )
+              })}>
                 {savingDriver ? 'Saving…' : 'Save Notes'}
               </button>
               <button
