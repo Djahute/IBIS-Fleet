@@ -14,9 +14,9 @@ import { isValidGhanaPhoneNumber, normalizeGhanaPhoneNumber } from '../lib/phone
 export function DriverPortalPage() {
   const { portalDriver, setPortalDriver } = useContext(AppShellContext)
   const [phone, setPhone] = useState('')
-  const [identifier, setIdentifier] = useState(() => (
-    new URLSearchParams(window.location.search).get('identifier')?.trim() || ''
-  ))
+  const [identifier, setIdentifier] = useState('')
+  const identifierInputRef = useRef(null)
+  const identifierTouchedRef = useRef(false)
   const [pin, setPin] = useState('')
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
@@ -53,6 +53,12 @@ export function DriverPortalPage() {
   const [remittanceError, setRemittanceError] = useState('')
   const [remittanceNotice, setRemittanceNotice] = useState('')
   const audioContextRef = useRef(null)
+
+  useEffect(() => {
+    const queryIdentifier = new URLSearchParams(window.location.search).get('identifier')?.trim()
+    if (!queryIdentifier || identifierTouchedRef.current || identifierInputRef.current?.value.trim()) return
+    setIdentifier(queryIdentifier)
+  }, [])
   const alertedCameraIds = useRef(new Set())
   const remittanceReceiptInputRef = useRef(null)
 
@@ -128,7 +134,6 @@ export function DriverPortalPage() {
         setProfile(null)
         setPortalDriver(null)
         setPhone('')
-        setIdentifier(new URLSearchParams(window.location.search).get('identifier')?.trim() || '')
         setPin('')
         return
       }
@@ -432,46 +437,43 @@ export function DriverPortalPage() {
     event.preventDefault()
     const trimmedIdentifier = identifier.trim()
     const isEmail = trimmedIdentifier.includes('@')
-    const normalizedIdentifier = isEmail
-      ? trimmedIdentifier.toLowerCase()
-      : normalizeGhanaPhoneNumber(trimmedIdentifier)
-    const normalizedPin = pin.trim()
     if (!trimmedIdentifier) { setError('Enter your Email Address or Phone Number.'); return }
     if (!isEmail && !isValidGhanaPhoneNumber(trimmedIdentifier)) {
       setError('Enter a valid email address or Ghana phone number, such as 024 123 4567 or +233 24 123 4567.')
       return
     }
-    if (!/^\d{4}$/.test(normalizedPin)) { setError('Enter your four-digit Portal PIN.'); return }
+    if (!/^\d{4}$/.test(pin)) { setError('Enter your four-digit Portal PIN.'); return }
     if (!supabase) { setError(supabaseSetupMessage); return }
     enableProximitySound()
     setBusy(true)
     setError('')
     try {
       const { data, error: loginError } = await supabase.rpc('get_driver_portal_profile', {
-        p_identifier: normalizedIdentifier,
-        p_pin: normalizedPin
+        p_identifier: trimmedIdentifier,
+        p_pin: pin
       })
       if (loginError) {
         setError(loginError.message || 'Driver sign-in failed. Check your email or phone number and PIN.')
         return
       }
-      if (data?.auth_error) {
-        setError(data.auth_error)
+      const profileData = Array.isArray(data) ? data[0] : data
+      if (profileData?.auth_error) {
+        setError(profileData.auth_error)
         return
       }
-      if (!data) {
+      if (!profileData) {
         setError(`No driver profile matched that ${isEmail ? 'email address' : 'phone number'} and PIN. Check both values and try again.`)
         return
       }
-      setPhone(data.phone || '')
-      setIdentifier(normalizedIdentifier)
+      setPhone(profileData.phone || '')
+      setIdentifier(trimmedIdentifier)
       setAvatarFailed(false)
       const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
-        p_identifier: normalizedIdentifier,
-        p_pin: normalizedPin
+        p_identifier: trimmedIdentifier,
+        p_pin: pin
       })
       if (avatarError) throw avatarError
-      const nextProfile = applySavedAvatarPreference({ ...data, ...avatarPreferences })
+      const nextProfile = applySavedAvatarPreference({ ...profileData, ...avatarPreferences })
       setProfile(nextProfile)
       setPortalDriver(nextProfile)
     } catch (loginError) {
@@ -723,7 +725,7 @@ export function DriverPortalPage() {
                 <span className="text-[10px] font-bold tracking-[0.14em] text-slate-400">OR SIGN IN WITH EMAIL OR PHONE</span>
                 <span className="h-px flex-1 bg-slate-700" />
               </div>
-              <Field label="Email Address or Phone Number" icon={Phone}><input className={inputClass} type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="name@gmail.com or 059 286 7978" required /></Field>
+              <Field label="Email Address or Phone Number" icon={Phone}><input ref={identifierInputRef} className={inputClass} type="text" autoComplete="username" value={identifier} onChange={(event) => { identifierTouchedRef.current = true; setIdentifier(event.target.value) }} placeholder="name@gmail.com or 059 286 7978" required /></Field>
               <Field label="4-Digit PIN" icon={LockKeyhole}><input className={inputClass} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} required /><a className="mt-2 inline-flex text-xs font-semibold text-amber-300 hover:underline" href="https://wa.me/233592867978?text=Hello%20Weija%20Operations%20Desk%2C%20I%20need%20help%20resetting%20my%20Driver%20Portal%20PIN." target="_blank" rel="noreferrer">Forgot PIN? Contact Weija Desk</a></Field>
               <p className="text-xs leading-relaxed text-slate-400">Use the private 4-digit PIN you created during your application. For an account created before PIN setup was required, contact Operations to reset it.</p>
               {error && <Notice error>{error}</Notice>}
