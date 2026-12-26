@@ -97,7 +97,7 @@ export function DriverPortalPage() {
     const driverId = String(profile.id)
     setRemittanceHistoryDriverId('')
     try {
-      setRemittanceHistory(readDriverRemittanceHistory(profile.id))
+      setRemittanceHistory(readDriverRemittanceHistory(profile.id).filter((record) => record && typeof record === 'object'))
       setRemittanceHistoryDriverId(driverId)
       setRemittanceError('')
     } catch (historyError) {
@@ -447,44 +447,59 @@ export function DriverPortalPage() {
     enableProximitySound()
     setBusy(true)
     setError('')
+    let profileData
     try {
       const { data, error: loginError } = await supabase.rpc('get_driver_portal_profile', {
         p_identifier: trimmedIdentifier,
         p_pin: pin
       })
-      if (loginError) {
-        setError(loginError.message || 'Driver sign-in failed. Check your email or phone number and PIN.')
-        return
-      }
-      const profileData = Array.isArray(data) ? data[0] : data
-      if (profileData?.auth_error) {
-        setError(profileData.auth_error)
-        return
-      }
-      if (!profileData) {
-        setError(`No driver profile matched that ${isEmail ? 'email address' : 'phone number'} and PIN. Check both values and try again.`)
-        return
-      }
-      setPhone(profileData.phone || '')
-      setIdentifier(trimmedIdentifier)
-      setAvatarFailed(false)
-      const { data: avatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
+      if (loginError) throw loginError
+      profileData = Array.isArray(data) ? data[0] : data
+    } catch (loginError) {
+      const message = loginError instanceof Error
+        ? loginError.message
+        : loginError && typeof loginError === 'object' && typeof loginError.message === 'string'
+          ? loginError.message
+          : typeof loginError === 'string' && loginError.trim()
+            ? loginError.trim()
+            : 'An unexpected error prevented the Driver Portal from opening.'
+      setError(message)
+      setBusy(false)
+      return
+    }
+    if (profileData?.auth_error) {
+      setError(profileData.auth_error)
+      setBusy(false)
+      return
+    }
+    if (!profileData) {
+      setError(`No driver profile matched that ${isEmail ? 'email address' : 'phone number'} and PIN. Check both values and try again.`)
+      setBusy(false)
+      return
+    }
+    setPhone(profileData.phone || '')
+    setIdentifier(trimmedIdentifier)
+    setAvatarFailed(false)
+    let avatarPreferences = {}
+    try {
+      const { data: fetchedAvatarPreferences, error: avatarError } = await supabase.rpc('get_driver_portal_avatar_preferences', {
         p_identifier: trimmedIdentifier,
         p_pin: pin
       })
       if (avatarError) throw avatarError
-      const nextProfile = applySavedAvatarPreference({ ...profileData, ...avatarPreferences })
-      setProfile(nextProfile)
-      setPortalDriver(nextProfile)
-    } catch (loginError) {
-      setError(loginError instanceof Error
-        ? loginError.message
-        : typeof loginError === 'string' && loginError.trim()
-          ? loginError.trim()
-          : 'An unexpected error prevented the Driver Portal from opening.')
-    } finally {
-      setBusy(false)
+      avatarPreferences = fetchedAvatarPreferences || {}
+    } catch (avatarError) {
+      const message = avatarError instanceof Error
+        ? avatarError.message
+        : avatarError && typeof avatarError === 'object' && typeof avatarError.message === 'string'
+          ? avatarError.message
+          : 'Avatar preferences are currently unavailable.'
+      setError(`Driver profile loaded, but avatar preferences could not be loaded: ${message}`)
     }
+    const nextProfile = applySavedAvatarPreference({ ...profileData, ...avatarPreferences })
+    setProfile(nextProfile)
+    setPortalDriver(nextProfile)
+    setBusy(false)
   }
 
   function selectRemittanceReceipt(event) {
@@ -800,7 +815,12 @@ export function DriverPortalPage() {
     : ['Electric Vehicle (EV)', 'EV / Hybrid'].includes(vehicleCategory)
       ? { initial_deposit: 4500, weekly_rate: 900, contract_duration_months: 36 }
       : { initial_deposit: 3500, weekly_rate: 750, contract_duration_months: 36 }
-  const vehicleTerms = profile.vehicle_terms || baselineTerms
+  const vehicleTerms = {
+    ...baselineTerms,
+    ...(profile.vehicle_terms && typeof profile.vehicle_terms === 'object' && !Array.isArray(profile.vehicle_terms)
+      ? profile.vehicle_terms
+      : {})
+  }
   const depositText = vehicleTerms.initial_deposit == null ? 'Not set' : `GHS ${money(vehicleTerms.initial_deposit)}`
   const weeklyRateText = `GHS ${money(vehicleTerms.weekly_rate)}/wk`
   const contractDuration = vehicleTerms.contract_duration_months ?? baselineTerms.contract_duration_months

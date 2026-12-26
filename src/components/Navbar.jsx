@@ -120,7 +120,6 @@ export function Shell({ title, children, back }) {
               </span>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <Link className="whitespace-nowrap px-1 py-2 text-xs font-medium text-slate-300 transition hover:text-amber-200" to="/">Public Site</Link>
               {renderWorkspaceSignOut()}
             </div>
           </div>
