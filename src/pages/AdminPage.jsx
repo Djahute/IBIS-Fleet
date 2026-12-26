@@ -113,7 +113,7 @@ export function AdminPage() {
           vehicle_category: vehicle?.vehicle_category || 'Compact Car',
           condition: vehicle?.condition || 'Slightly Used',
           specs_summary: vehicle?.specs_summary || '',
-          owner_type: vehicle?.owner_type || 'Commercial Dealership',
+          owner_type: vehicle?.owner_type || 'Commercial Dealership / Lot',
           approval_status: vehicle?.approval_status || 'approved',
           car_model: vehicle?.car_model || 'Fleet Vehicle',
           transmission: vehicle?.transmission || 'Automatic'
@@ -166,8 +166,11 @@ export function AdminPage() {
       return undefined
     }
     let active = true
-    async function loadRemittanceProofs() {
-      setRemittanceProofLoading(true)
+    let loadingProofs = false
+    async function loadRemittanceProofs(showLoading = false) {
+      if (loadingProofs) return
+      loadingProofs = true
+      if (showLoading) setRemittanceProofLoading(true)
       setRemittanceProofError('')
       try {
         const { data, error: listError } = await supabase.storage
@@ -203,11 +206,21 @@ export function AdminPage() {
       } catch (loadError) {
         if (active) setRemittanceProofError(loadError instanceof Error ? `Remittance proofs could not be loaded: ${loadError.message}` : 'Remittance proofs could not be loaded.')
       } finally {
-        if (active) setRemittanceProofLoading(false)
+        if (active && showLoading) setRemittanceProofLoading(false)
+        loadingProofs = false
       }
     }
-    loadRemittanceProofs()
-    return () => { active = false }
+    loadRemittanceProofs(true)
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') loadRemittanceProofs()
+    }
+    const refreshTimer = window.setInterval(refreshWhenVisible, 15000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      active = false
+      window.clearInterval(refreshTimer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [session, isOperationsAdmin, remittanceRefreshKey])
 
   async function openRemittanceReceipt(proof) {

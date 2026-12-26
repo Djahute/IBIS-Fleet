@@ -1063,7 +1063,7 @@ export function DriverPortalPage() {
         <div className="mt-5 border-t border-slate-700 pt-4">
           <h3 className="text-sm font-bold text-slate-100">Your Remittance History</h3>
           {visibleRemittanceHistory.length === 0
-            ? <p className="mt-2 text-sm text-slate-400">No weekly remittance proofs submitted on this device.</p>
+            ? <p className="mt-2 text-sm text-slate-400">No weekly remittance proofs submitted yet.</p>
             : <div className="mt-3 space-y-2">
               {visibleRemittanceHistory.map((proof) => <article key={proof.paymentId} className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-700 bg-[#080E1E] p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">

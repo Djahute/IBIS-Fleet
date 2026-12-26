@@ -43,24 +43,23 @@ export const vehicleFormStatuses = [
 
 export const vehicleOwnerTrackOptions = [
   { value: 'company_fleet', label: 'Company Fleet' },
-  { value: 'private_owner', label: 'Private Owner' },
+  { value: 'local_owner', label: 'Local Owner' },
   { value: 'diaspora_owner', label: 'Diaspora Owner' },
-  { value: 'dealership', label: 'Dealership' }
+  { value: 'partner_dealership', label: 'Partner Dealership' }
 ]
 
 export function inventoryOwnerTrackValue(ownerType) {
   if (String(ownerType || '').includes('Diaspora')) return 'diaspora_owner'
-  if (String(ownerType || '').includes('Private')) return 'private_owner'
+  if (String(ownerType || '').includes('Private')) return 'local_owner'
   if (String(ownerType || '').includes('Company Fleet')) return 'company_fleet'
-  return 'dealership'
+  return 'partner_dealership'
 }
 
 export function persistedInventoryOwnerType(ownerTrack, vehicleCategory) {
-  if (ownerTrack === 'private_owner') {
+  if (ownerTrack === 'local_owner' || ownerTrack === 'private_owner') {
     return vehicleCategory === 'Motorbike' ? 'Private Motorbike Owner (Ghana)' : 'Private Car Owner (Ghana)'
   }
   if (ownerTrack === 'diaspora_owner') return 'Diaspora / Overseas Vehicle Owner'
-  if (ownerTrack === 'company_fleet') return 'Company Fleet'
   return 'Commercial Dealership / Lot'
 }
 
